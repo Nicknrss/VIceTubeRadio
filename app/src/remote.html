@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14111c">
+<title>VIceTubeRadio</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#14111c;color:#f6f2fb;font:16px/1.4 system-ui,sans-serif;min-height:100dvh}
+main{max-width:480px;margin:auto;padding:20px 20px calc(24px + env(safe-area-inset-bottom))}
+#art{display:block;width:min(100%,38dvh);aspect-ratio:1;object-fit:cover;border-radius:14px;margin:0 auto 18px;background:#262032}
+h1{font-size:22px;line-height:1.25;margin:0;text-wrap:balance}
+#artist{color:#c3b9d3;margin:4px 0 14px;min-height:1.4em}
+#bar{height:4px;border-radius:2px;background:#362d47;overflow:hidden}#fill{height:100%;width:0;background:#ff4f9a}
+.row{display:flex;justify-content:center;align-items:center;gap:22px;margin:20px 0}
+button{border:0;color:inherit;background:#2a2338;border-radius:50%;width:60px;height:60px;display:grid;place-items:center;cursor:pointer}
+button:active{background:#3b314f}#toggle{width:76px;height:76px;background:#ff4f9a;color:#1b0a13}
+svg{width:28px;height:28px;fill:currentColor}
+label{display:flex;align-items:center;gap:12px;color:#c3b9d3}input[type=range]{flex:1;accent-color:#ff4f9a;height:32px}
+form{margin-top:18px}input[type=search]{width:100%;font:inherit;padding:14px 16px;border-radius:12px;border:1px solid #453a5a;background:#1f1a2a;color:inherit}
+input::placeholder{color:#a99dbc}:focus-visible{outline:2px solid #ff4f9a;outline-offset:2px}
+ul{list-style:none;margin:12px 0 0;padding:0}li button{width:100%;height:auto;border-radius:10px;background:none;display:flex;gap:12px;padding:8px;text-align:left;font:inherit}
+li img{width:48px;height:48px;border-radius:6px;object-fit:cover;background:#262032}li span{min-width:0;overflow-wrap:anywhere}li small{display:block;color:#c3b9d3}
+#note{margin-top:14px;color:#ffc2da;min-height:1.4em}
+</style>
+<main>
+<img id="art" alt="">
+<h1 id="title">VIceTubeRadio</h1><div id="artist"></div>
+<div id="bar"><div id="fill"></div></div>
+<div class="row">
+<button id="previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+<button id="toggle"><svg viewBox="0 0 24 24"><path id="icon" d="M7 4v16l13-8z"/></svg></button>
+<button id="next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+</div>
+<label><span id="vl"></span><input id="volume" type="range" min="0" max="100"></label>
+<form><input id="q" type="search" enterkeyhint="search" autocomplete="off"></form>
+<div id="note" role="status"></div><ul id="list"></ul>
+</main>
+<script>
+const pt = navigator.language.startsWith('pt'), $ = id => document.getElementById(id);
+const T = pt ? { volume:'Volume', search:'Buscar música ou colar link', play:'Tocar', pause:'Pausar', next:'Próxima', previous:'Anterior', key:'Leia o código de novo no PC: este telefone não está mais conectado.', off:'Sem resposta do PC. O VIceTubeRadio está aberto?', wait:'Buscando…', none:'Nada encontrado.', login:'Entre na sua conta do YouTube no PC.', ad:'Anúncio' }
+  : { volume:'Volume', search:'Search a song or paste a link', play:'Play', pause:'Pause', next:'Next', previous:'Previous', key:'Scan the code on the PC again: this phone is no longer connected.', off:'No answer from the PC. Is VIceTubeRadio open?', wait:'Searching…', none:'Nothing found.', login:'Sign in to YouTube on the PC.', ad:'Ad' };
+document.documentElement.lang = pt ? 'pt-BR' : 'en';
+$('vl').textContent = T.volume; $('q').placeholder = T.search; $('q').setAttribute('aria-label', T.search);
+$('next').ariaLabel = T.next; $('previous').ariaLabel = T.previous;
+// the key comes after the #, which a browser never sends; kept here and taken out of the address
+if (location.hash.length > 1) { localStorage.key_ = location.hash.slice(1); history.replaceState(null, '', '/'); }
+let dragging = 0, searching = false;
+const api = async (path, body) => {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Key': localStorage.key_ || '' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(12000) });
+  if (r.status === 403) throw T.key;
+  if (!r.ok) throw T.off;
+  return r.json();
+};
+const note = t => { $('note').textContent = t; };
+const fail = e => note(typeof e === 'string' ? e : T.off);
+const poll = async () => {
+  try {
+    const s = await api('/api/state');
+    $('title').textContent = s.title || 'YouTube Music'; $('artist').textContent = s.ad ? T.ad : s.artist;
+    if ($('art').dataset.src !== s.art) { $('art').dataset.src = s.art; s.art.startsWith('https://') ? $('art').src = s.art : $('art').removeAttribute('src'); }
+    $('fill').style.width = s.length ? `${Math.min(100, s.at / s.length * 100)}%` : 0;
+    $('icon').setAttribute('d', s.playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4v16l13-8z'); $('toggle').ariaLabel = s.playing ? T.pause : T.play;
+    if (Date.now() - dragging > 2000) $('volume').value = s.volume;
+    if (!searching) note(s.logged_in ? '' : T.login);
+  } catch (e) { fail(e); }
+  setTimeout(poll, document.hidden ? 5000 : 1000);
+};
+const cmd = (c, v) => api('/api/cmd', { c, v }).catch(fail);
+for (const c of ['previous', 'toggle', 'next']) $(c).onclick = () => cmd(c);
+$('volume').oninput = () => { dragging = Date.now(); };
+$('volume').onchange = () => { dragging = Date.now(); cmd('volume', $('volume').value); };
+document.querySelector('form').onsubmit = async e => {
+  e.preventDefault(); const q = $('q').value.trim(); if (!q) return;
+  $('q').blur(); $('list').replaceChildren();
+  if (q.startsWith('https://')) { cmd('open', q); $('q').value = ''; return; }
+  searching = true; note(T.wait);
+  try {
+    const songs = await api('/api/search?q=' + encodeURIComponent(q));
+    note(songs.length ? '' : T.none);
+    $('list').replaceChildren(...songs.map(s => {
+      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), by = document.createElement('small'), i = document.createElement('img');
+      i.alt = ''; if (s.art.startsWith('https://')) i.src = s.art;
+      t.textContent = s.title; by.textContent = s.by; t.append(by); b.append(i, t); b.onclick = () => { cmd('song', s.id); scrollTo({ top: 0 }); }; li.append(b); return li;
+    }));
+  } catch (e) { fail(e); }
+  setTimeout(() => { searching = false; }, 3000);
+};
+poll();
+</script>
+</html>

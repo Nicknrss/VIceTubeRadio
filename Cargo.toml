@@ -1,0 +1,14 @@
+[workspace]
+members = ["asi", "app"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Nicknrss/VIceTubeRadio"
+
+[profile.release]
+opt-level = 2
+debug = 1
+panic = "unwind" # a panic ends only its own thread, not the game (asi/src/lib.rs log_panics)

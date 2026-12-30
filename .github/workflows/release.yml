@@ -1,0 +1,82 @@
+name: Release
+
+# A tag like v0.1.0 builds, tests and publishes VIceTubeRadio.zip, plus the .asi and .dll the installed copies update from.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches Cargo.toml
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME.TrimStart("v")
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $cargo) { Write-Error "tag $tag but Cargo.toml says $cargo"; exit 1 }
+
+      # the compiler pinned in rust-toolchain.toml: releases are built with the one they were tested with
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Check the toolchain matches rust-toolchain.toml
+        shell: pwsh
+        run: |
+          $pinned = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.+)"').Matches[0].Groups[1].Value
+          if ($pinned -ne "1.100.1") { Write-Error "rust-toolchain.toml pins $pinned; update the workflow too"; exit 1 }
+          rustc --version
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Test
+        run: cargo test --release --locked
+
+      # an update that does not load cannot roll itself back on players' PCs (asi/src/update.rs): never publish one
+      - name: Check the DLL loads
+        shell: pwsh
+        run: |
+          Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern System.IntPtr LoadLibraryW(string path);'
+          $p = (Resolve-Path target/release/vice_tube_radio.dll).Path
+          if ([W.K]::LoadLibraryW($p) -eq [System.IntPtr]::Zero) {
+            Write-Error "VIceTubeRadio.dll does not load (error $([System.Runtime.InteropServices.Marshal]::GetLastWin32Error()))"; exit 1
+          }
+          "VIceTubeRadio.dll loads"
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/vice_tube_radio.dll dist/VIceTubeRadio.dll
+          Copy-Item target/release/vice_tube_radio.dll dist/VIceTubeRadio.asi
+          Copy-Item target/release/vice_tube_radio.pdb dist/
+          Copy-Item target/release/VIceTubeRadio.exe dist/
+          Copy-Item LICENSE dist/LICENSE.txt
+          Compress-Archive -Path dist/VIceTubeRadio.asi, dist/VIceTubeRadio.exe, dist/LICENSE.txt -DestinationPath VIceTubeRadio.zip
+          $lines = foreach ($f in @("VIceTubeRadio.zip", "dist/VIceTubeRadio.asi", "dist/VIceTubeRadio.dll")) {
+            "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  $(Split-Path $f -Leaf)"
+          }
+          $lines | Out-File -Encoding ascii SHA256SUMS.txt
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: VIceTubeRadio ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
+          files: |
+            VIceTubeRadio.zip
+            dist/VIceTubeRadio.asi
+            dist/VIceTubeRadio.dll
+            dist/vice_tube_radio.pdb
+            SHA256SUMS.txt
