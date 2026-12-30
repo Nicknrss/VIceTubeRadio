@@ -2,8 +2,8 @@
 //! these pads itself over HID and never lists them through XInput (a DualSense is not an XInput device), so XInput
 //! sees no controller there and the skip never fired. The device is opened a second time here, read-only and shared
 //! (vodka opens it read/write, shared, and every open handle has its own queue of input reports, so this takes no
-//! report away from the game), and each input report is reduced to the three buttons the skip uses, D-pad left,
-//! Circle and Square, in XInput's button layout, so pad.rs treats them like any pad's.
+//! report away from the game), and each input report is reduced to the buttons pad.rs uses, D-pad left, Circle,
+//! Square, Triangle, L2 and R2, in XInput's button layout, so pad.rs treats them like any pad's.
 //! Report layout (Linux hid-playstation's dualsense_input_report; vodka's parser agrees): the first button byte holds
 //! the D-pad hat in its low nibble (0 up, clockwise, 8 centred) and Square 0x10, Cross 0x20, Circle 0x40, Triangle
 //! 0x80. It sits at byte 8 of the USB report 0x01 (64 bytes) and at byte 9 of the Bluetooth report 0x31 (78 bytes), at
@@ -17,7 +17,7 @@
 //! skipped. Tried in-game on a real pad over Bluetooth and USB; `live_dualsense` works for it too. Sony's USB wireless
 //! adaptor (0ba0) is left out: it is listed and sends reports with no pad paired, and would hide a pad in use.
 use crate::log;
-use crate::pad::{B, DPAD_LEFT, X};
+use crate::pad::{B, DPAD_LEFT, LT, RT, X, Y};
 use std::mem::ManuallyDrop;
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{HidD_FreePreparsedData, HidD_GetPreparsedData, HidP_GetCaps, HIDP_CAPS};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_IO_INCOMPLETE, ERROR_IO_PENDING, GENERIC_READ, HANDLE,
@@ -70,6 +70,10 @@ fn buttons(model: Model, bluetooth: bool, report: &[u8]) -> Option<u16> {
     if matches!(b & 0x0f, 5..=7) { x |= DPAD_LEFT; } // left, with either diagonal (as XInput sets it)
     if b & 0x40 != 0 { x |= B; }                     // Circle
     if b & 0x10 != 0 { x |= X; }                     // Square
+    if b & 0x80 != 0 { x |= Y; }                     // Triangle
+    let t = report.get(at + 1).copied().unwrap_or(0); // L1 R1 L2 R2, two menu buttons, L3 R3
+    if t & 0x04 != 0 { x |= LT; }
+    if t & 0x08 != 0 { x |= RT; }
     Some(x)
 }
 
@@ -241,7 +245,10 @@ mod tests {
         assert_eq!(buttons(DualSense, false, &usb(0x02)), Some(0));                       // right
         assert_eq!(buttons(DualSense, false, &usb(0x06 | 0x40)), Some(DPAD_LEFT | B));    // left + Circle
         assert_eq!(buttons(DualSense, false, &usb(0x06 | 0x10)), Some(DPAD_LEFT | X));    // left + Square
-        assert_eq!(buttons(DualSense, false, &usb(0x08 | 0x20 | 0x80)), Some(0));         // Cross and Triangle are not used
+        assert_eq!(buttons(DualSense, false, &usb(0x08 | 0x20 | 0x80)), Some(Y));         // Triangle; Cross is not used
+        let mut r = usb(0x06); r[9] = 0x04 | 0x08;
+        assert_eq!(buttons(DualSense, false, &r), Some(DPAD_LEFT | LT | RT));
+        r[9] = 0xf3; assert_eq!(buttons(DualSense, false, &r), Some(DPAD_LEFT));          // the others of that byte
     }
 
     #[test]
@@ -269,7 +276,9 @@ mod tests {
             for hat in [0x00, 0x01, 0x02, 0x03, 0x04] { assert_eq!(read(hat), Some(0)); }
             assert_eq!(read(0x06 | 0x40), Some(DPAD_LEFT | B));     // left + Circle
             assert_eq!(read(0x06 | 0x10), Some(DPAD_LEFT | X));     // left + Square
-            assert_eq!(read(0x08 | 0x20 | 0x80), Some(0));          // Cross and Triangle are not used
+            assert_eq!(read(0x08 | 0x20 | 0x80), Some(Y));          // Triangle; Cross is not used
+            let mut r = report(len, id, at, 0x06);
+            r[at + 1] = 0x0c; assert_eq!(buttons(DualShock4, bt, &r), Some(DPAD_LEFT | LT | RT));
         }
         assert_eq!(buttons(DualShock4, true, &report(78, 0x31, 9, 0x06)), None);  // a DualSense's report
         assert_eq!(buttons(DualSense, true, &report(78, 0x11, 7, 0x06)), None);   // and the other way round

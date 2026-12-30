@@ -27,13 +27,14 @@
   setInterval(report, 500);
   for (const e of ['play', 'pause', 'loadedmetadata']) document.addEventListener(e, report, true);
 
-  const search = async (n, query) => {
+  const search = async (n, query, to = 'found') => {
     let songs = [];
     try {
       const r = await fetch('/youtubei/v1/search?prettyPrint=false', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT'), query, params: 'EgWKAQIIAWoKEAkQBRAKEAMQBA==' }), // songs only
       });
+      if (!r.ok) throw r.status;
       const walk = o => {
         if (!o || typeof o !== 'object') return;
         const i = o.musicResponsiveListItemRenderer;
@@ -44,8 +45,59 @@
           art: i.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.at(-1)?.url || '' });
       };
       walk(await r.json());
-    } catch (e) { /* an empty list says it */ }
-    send('found', { n, songs: songs.slice(0, 20) });
+    } catch (e) { if (to !== 'found') return; } // the strip asks again; the phone is told with an empty list
+    send(to, { n, songs: songs.slice(0, 20) });
+  };
+
+  // the console screen's shelves (panel.html): what a card shows, and what plays when it is chosen
+  const browse = async (n, what) => {
+    const shelves = [];
+    try {
+      const id = { home: 'FEmusic_home', playlists: 'FEmusic_liked_playlists', albums: 'FEmusic_liked_albums' }[what] || what; // or a playlist or an album
+      const r = await document.querySelector('ytmusic-app').networkManager.fetch('/browse', { browseId: id }); // the page's own call: it is signed in
+      const words = t => (t?.runs || []).map(r => r.text).join('');
+      const plays = e => ({ browse: e?.browseEndpoint?.browseId || '', video: e?.watchEndpoint?.videoId || '', list: e?.watchEndpoint?.playlistId || e?.watchPlaylistEndpoint?.playlistId || '' });
+      const overlay = o => o?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint;
+      const find = (o, k) => { if (!o || typeof o !== 'object') return; if (o[k]) return o[k]; for (const v of Object.values(o)) { const f = find(v, k); if (f) return f; } };
+      const art = t => t?.musicThumbnailRenderer?.thumbnail?.thumbnails?.at(-1)?.url || '';
+      const card = i => {
+        const a = i.musicTwoRowItemRenderer, b = i.musicResponsiveListItemRenderer;
+        if (a) {
+          const nav = plays(a.navigationEndpoint);
+          return { title: words(a.title), by: words(a.subtitle), art: art(a.thumbnailRenderer), browse: /^(VL|MPRE)/.test(nav.browse) ? nav.browse : '', ...(nav.video || nav.list ? nav : (({ video, list }) => ({ video, list }))(plays(overlay(a.thumbnailOverlay)))) };
+        }
+        if (b) {
+          const col = k => words(b.flexColumns?.[k]?.musicResponsiveListItemFlexColumnRenderer?.text);
+          const id = b.playlistItemData?.videoId || '';
+          return { title: col(0), by: col(1), art: art(b.thumbnail), video: id, list: id ? `RDAMVM${id}` : '' };
+        }
+      };
+      const add = (title, contents) => {
+        const items = (contents || []).map(card).filter(c => c?.title && (c.video || c.list || c.browse));
+        if (items.length) shelves.push({ title, items });
+      };
+      if (id === what) {
+        const h = find(r.contents, 'musicResponsiveHeaderRenderer'), s = find(r.contents, 'musicPlaylistShelfRenderer') || find(r.contents, 'musicShelfRenderer');
+        const songs = (s?.contents || []).map(c => c.musicResponsiveListItemRenderer).filter(i => i?.playlistItemData?.videoId).map(i => {
+          const col = k => words(i.flexColumns?.[k]?.musicResponsiveListItemFlexColumnRenderer?.text);
+          return { title: col(0), by: col(1) || words(h?.straplineTextOne), art: art(i.thumbnail), length: words(i.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text),
+            video: i.playlistItemData.videoId, list: plays(overlay(i.overlay)).list };
+        });
+        send('shelves', { n, what, songs, kind: words(h?.subtitle), title: words(h?.title), by: words(h?.secondSubtitle), art: art(h?.thumbnail),
+          list: songs[0]?.list || '' });
+        return;
+      }
+      const walk = o => {
+        if (!o || typeof o !== 'object') return;
+        const c = o.musicCarouselShelfRenderer, g = o.gridRenderer, l = o.musicShelfRenderer;
+        if (c) add(words(c.header?.musicCarouselShelfBasicHeaderRenderer?.title), c.contents);
+        else if (g) add('Playlists', g.items);
+        else if (l) add(words(l.title), l.contents);
+        else Object.values(o).forEach(walk);
+      };
+      walk(r.contents);
+    } catch (e) { return; } // not ready yet: the screen asks again
+    send('shelves', { n, what, shelves });
   };
 
   // the phone's QR code, over the page
@@ -82,7 +134,7 @@
   setInterval(addButton, 1000);
 
   window.__vtr = {
-    search, phone,
+    search, phone, browse,
     play() {
       const v = document.querySelector('video');
       if (v?.currentSrc) { player()?.playVideo ? player().playVideo() : v.play(); return; }

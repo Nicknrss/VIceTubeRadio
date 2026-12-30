@@ -29,7 +29,13 @@ pub enum Event {
     Do(Cmd),
     /// A search from the phone: its number and the words; the answer goes to remote.rs.
     Search(u64, String),
+    /// A message of the panel (panel.html).
+    Panel(String),
+    /// The radio wheel, through the mod (asi/src/player.rs): the panel opens, closes, or does one of its `act`s.
+    Wheel(&'static str),
+    /// The shortcut: the panel opens with the keyboard focus, or closes.
     Toggle,
+    /// Started again by hand: the full window.
     Show,
     Quit,
 }

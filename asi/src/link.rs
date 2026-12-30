@@ -207,6 +207,8 @@ const OWN_GAP_MS: u64 = GRACE.as_millis() as u64;
 
 /// uptime_ms of the last tick(): the time since then was not looked at.
 static TICK_AT_MS: AtomicU64 = AtomicU64::new(0);
+/// The player's car radio is on our station, as tick() last saw it: the panel opens with the wheel then (pad.rs).
+pub static BY_RADIO: AtomicBool = AtomicBool::new(false);
 /// songs::WHEEL as tick() last took it.
 static WHEEL_TAKEN: AtomicU64 = AtomicU64::new(0);
 
@@ -332,6 +334,7 @@ impl Link {
         // the player's car radio, driver or passenger (current_station alone is 0 for a passenger)
         let (cur, on) = if r != 0 { (unsafe { player_station(image, r) }, radio_on(r)) } else { (0, false) };
         let by_radio = clone != 0 && cur == clone && on;
+        BY_RADIO.store(by_radio, Ordering::Relaxed);
         let plays = clone != 0 && game_plays_us(); // game_plays_us always runs once set up: it follows the hit count
         let other = on && cur != 0 && cur != clone; // the player's radio on another station
         let (now, prev) = (uptime_ms(), TICK_AT_MS.load(Ordering::Relaxed));

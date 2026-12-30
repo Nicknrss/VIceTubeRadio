@@ -261,6 +261,23 @@ pub fn open(enabled: bool) {
     }
 }
 
+/// Tells VIceTubeRadio.exe what the controller does with the radio wheel: it waits for these events (app/src/main.rs has
+/// the same names). false: the app is not open, or too old for them.
+pub fn wheel(what: &str) -> bool {
+    use windows_sys::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, ASFW_ANY};
+    let name: Vec<u16> = format!("Local\\VIceTubeRadio_{what}").encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let e = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+        if e.is_null() { return false; }
+        // "Open search" takes the keyboard focus: the game, in front now, is the one that may allow it
+        if what == "ok" { AllowSetForegroundWindow(ASFW_ANY); }
+        let ok = SetEvent(e) != 0;
+        CloseHandle(e);
+        ok
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
