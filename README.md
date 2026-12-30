@@ -9,7 +9,7 @@ It plays from the car like any other station, and you choose the music over the 
 
 </div>
 
-> **Status: early version, not tried in the game yet, and no release yet:** [build it](#building) to try it. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports. The YouTube Music side is new.
+> **Status: early version, not tried in the game yet.** The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports. The YouTube Music side is new.
 > A fan project, not affiliated with Rockstar Games, Take-Two Interactive, Google or YouTube.
 
 ## What it does
