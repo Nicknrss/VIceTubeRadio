@@ -1,6 +1,6 @@
 //! The song's album cover as the wheel icon (`album_art = true` in VIceTubeRadio.toml; off by default). The media session
 //! gives the music app's cover as a thumbnail stream; it is decoded, cropped to the middle square, scaled to 256x256 RGBA and
-//! handed to icon.rs, which shows it in place of the the music app icon. A song with no cover shows the the music app icon.
+//! handed to icon.rs, which shows it in place of the music app icon. A song with no cover shows the music app icon.
 //!
 //! the music app can update the thumbnail a moment after the title, so each song's cover is read at once and then several
 //! times in its first seconds (FETCH_AT). A read only decodes when the thumbnail's bytes differ from the last decoded

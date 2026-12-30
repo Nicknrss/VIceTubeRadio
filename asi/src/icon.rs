@@ -75,8 +75,8 @@ static OURS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 /// pixels were read MAX_COVERS covers ago, a minute or more). The buffer written is never the one on the wheel.
 struct Cover { hash: u64, buf: usize, tex: usize, used: u64 }
 struct Art {
-    want: Option<Option<(u64, Vec<u8>)>>, // asked for, not shown yet: Some(None) = the the music app icon
-    shown: Option<u64>,                    // the cover on the wheel (None: the the music app icon)
+    want: Option<Option<(u64, Vec<u8>)>>, // asked for, not shown yet: Some(None) = the music app icon
+    shown: Option<u64>,                    // the cover on the wheel (None: the music app icon)
     covers: Vec<Cover>,
     uses: u64,
     at: Option<Instant>,
@@ -213,14 +213,14 @@ unsafe fn steer_view(view: usize, left: usize, record: usize) -> usize {
     if retarget_view(view, record) { record } else { left }
 }
 
-/// art.rs: show this cover (`hash` of its pixels; 256x256 RGBA8, PIXELS bytes) on the wheel, or the the music app icon again
+/// art.rs: show this cover (`hash` of its pixels; 256x256 RGBA8, PIXELS bytes) on the wheel, or the music app icon again
 /// (None). keep() does it.
 pub fn show_art(cover: Option<(u64, Vec<u8>)>) {
     if cover.as_ref().is_some_and(|(_, p)| p.len() != PIXELS) { return; }
     if let Ok(mut a) = ART.lock() { a.want = Some(cover); }
 }
 
-/// What the wheel shows or is about to: the hash of a cover, or None for the the music app icon. A cover that could not be
+/// What the wheel shows or is about to: the hash of a cover, or None for the music app icon. A cover that could not be
 /// made is not shown, so art.rs asks for it again at its next read.
 pub fn art_target() -> Option<u64> {
     let Ok(a) = ART.lock() else { return None };
@@ -236,7 +236,7 @@ unsafe fn art(image: usize) {
     a.at = Some(Instant::now());
     let Some((hash, px)) = want else {
         a.shown = None;
-        if TEX.swap(icon, Ordering::SeqCst) != icon { log("icon: no cover: the the music app icon again"); }
+        if TEX.swap(icon, Ordering::SeqCst) != icon { log("icon: no cover: the music app icon again"); }
         return;
     };
     a.uses += 1;

@@ -1,5 +1,5 @@
-//! Item 5: the in-car dance follows the the music app song's real tempo.
-//! One thread of ours captures the music app's own audio (WASAPI process loopback on the the music app process tree, so engine and
+//! Item 5: the in-car dance follows the music app song's real tempo.
+//! One thread of ours captures the music app's own audio (WASAPI process loopback on the music app process tree, so engine and
 //! effects never count; Windows 10 build 20348+ / Windows 11), and turns it into:
 //! - an onset envelope: spectral flux of log magnitudes, 1024-point FFT every 240 samples at 48 kHz (200 frames/s);
 //! - the tempo, every 0.25 s from the last 8 s: autocorrelation at the half-beat, beat, two-beat and bar lags, weighted

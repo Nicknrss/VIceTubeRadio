@@ -111,7 +111,7 @@ unsafe fn fake_or(st: usize, s: usize, si: usize) -> usize {
     let since = crate::beat::now_s() - base;
     let t = since % 3600.0 + 1.0;
     std::ptr::write_unaligned((page + O_TIME) as *mut f64, t);
-    // the the music app song's tempo and a beat on the same clock (beat.rs); the beat offset is where a beat falls on that
+    // the music app song's tempo and a beat on the same clock (beat.rs); the beat offset is where a beat falls on that
     // clock, within one beat (a real stream: 88.17 BPM, offset 0.484 s)
     if let Some((bpm, at)) = crate::beat::current() {
         let bpm = bpm.clamp(30.0, 220.0);

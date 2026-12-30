@@ -388,7 +388,7 @@ fn start_up() -> u32 { unsafe {
     if let Err(e) = dance::install(base, clone) { log(&format!("dance: {e}")); }
     // item 3: the music app's audio through the game's wave players (inject.rs; the link lowers the music app's own output)
     if let Err(e) = inject::install(base, clone) { log(&format!("inject: {e}")); }
-    // item 5: the dance follows the the music app song's tempo (beat.rs captures the music app's audio, and feeds inject's ring)
+    // item 5: the dance follows the music app song's tempo (beat.rs captures the music app's audio, and feeds inject's ring)
     beat::start();
     // step 3: the wheel icon (embedded PNG, optionally overridden by icon_rgba.bin next to the DLL); 1/2/8 = not there yet.
     // Our slot and texture follow in the loop at the end (icon::keep), once the game's own icons are loaded.
@@ -406,7 +406,7 @@ fn start_up() -> u32 { unsafe {
                         std::process::id(), base, r, clone, clone + setup::NAME_OFF, tbuf, abuf, sgen);
     let _ = std::fs::write(our_dir().join("VIceTubeRadio_state.json"), state);
     log(&format!("step 2 done: clone {clone:#x}, state file written"));
-    // step 5: the the music app link (play/pause by station, song text, dance gate), in-process. Also without the song text:
+    // step 5: the music app link (play/pause by station, song text, dance gate), in-process. Also without the song text:
     // before v0.3.2-rc.4 a failed songs::install (another mod's hook in the way, issues #8/#10) left the station silent
     link::start();
     // the line VIceStation looks for (docs/INTEGRACAO.md)

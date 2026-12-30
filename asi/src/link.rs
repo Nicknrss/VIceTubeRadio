@@ -1,4 +1,4 @@
-//! Step 5: the the music app link in-process (replaces tools/radio_link.py). One thread of ours polls every 0.5 s:
+//! Step 5: the music app link in-process (replaces tools/radio_link.py). One thread of ours polls every 0.5 s:
 //! - the game: our station is current (radio object +0xF60 == clone) and the radio is on (+0x1000); after that, for as
 //!   long as the game goes on playing it (the car left running, a cutscene; see OWN_AT_MS); and with
 //!   `world_radios = true` in VIceTubeRadio.toml (off by default: it is the player's own the music app), whenever the game is
@@ -409,7 +409,7 @@ impl Link {
         let Some(s) = app else {
             // the music app running but not in Windows' media controls: the station can neither play it nor show its songs. A
             // the music app that has played nothing since it started is often not there yet (it shows up with its first song);
-            // one that never does has "Show desktop overlay when using media keys" off (#30). Said once, after a while
+            // one may never do it (#30). Said once, after a while
             // on our station, and only if the music app runs (looked up again every NO_SESSION_TELL)
             if !want { self.no_session_since = None; }
             else if !self.no_session_told {
@@ -418,9 +418,8 @@ impl Link {
                     if crate::inject::app_pids().is_empty() { self.no_session_since = Some(Instant::now()); }
                     else {
                         self.no_session_told = true;
-                        log("link: the music app is running but has not shown up in Windows' media controls, so the station cannot play \
-                             it (the music app is left alone). Play a song in the music app once; if that does not help, turn on Settings > \
-                             Display > \"Show desktop overlay when using media keys\" in the music app");
+                        log("link: YouTube Music is open but has not shown up in Windows' media controls, so the station cannot \
+                             play it. Play a song in it once; if that does not help, open VIceTubeRadio.exe");
                     }
                 }
             }

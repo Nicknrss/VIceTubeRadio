@@ -629,7 +629,7 @@ impl AppVolume {
         } else if grace && self.saved.is_some() {
             self.restore_due = None; // no wave player of ours runs, the ring just keeps the latest audio
             // still lowered every 2 s at most, as while ours plays: with continuous_playback this lasts as long as the
-            // player is away, and a new the music app session (another device) or a raised mixer slider would be heard
+            // player is away, and a new music app session (another device) or a raised mixer slider would be heard
             if self.last_check.map_or(true, |t| t.elapsed() >= Duration::from_secs(2)) {
                 self.last_check = Some(Instant::now());
                 unsafe { self.lower(playing); }
