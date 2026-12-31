@@ -64,6 +64,7 @@ pub fn log(msg: &str) {
 
 struct App {
     shown: HANDLE,         // set while the panel is on the screen: the mod holds the radio wheel for it (asi/src/pad.rs)
+    paused: HANDLE,        // set while the player has paused the music: the mod leaves it so (asi/src/link.rs)
     leaving: bool,         // signing out: what the page still says about the account is old
     wheel: bool,           // the panel was opened by the game's radio wheel, not by the shortcut
     window: Window,
@@ -266,6 +267,7 @@ impl App {
     /// then asks for the next account; otherwise it goes on without one.
     fn leave(&mut self, switch: bool) {
         self.play("window.__vtr?.pause()");
+        unsafe { let _ = ResetEvent(self.paused); }
         self.leaving = true;
         self.tv = None;
         self.tv_in = false;
@@ -299,10 +301,18 @@ impl App {
         if let Err(e) = self.view.load_url(url) { log(&format!("page: {e}")); }
     }
 
+    fn is_paused(&self) -> bool { unsafe { WaitForSingleObject(self.paused, 0) }.0 == 0 }
+
     fn command(&mut self, cmd: Cmd) {
+        if matches!(cmd, Cmd::Play | Cmd::Next | Cmd::Previous | Cmd::Open { .. }) { unsafe { let _ = ResetEvent(self.paused); } }
         let opening = self.opening.is_some_and(|t| t.elapsed() < OPENING);
         match cmd {
-            Cmd::Toggle => self.command(if self.state.playing { Cmd::Pause } else { Cmd::Play }),
+            // the player's own button, in the panel or on the phone; the mod's pauses come as Pause
+            Cmd::Toggle if self.state.playing && !self.is_paused() => {
+                unsafe { let _ = SetEvent(self.paused); } // first: or the mod plays it again
+                self.command(Cmd::Pause);
+            }
+            Cmd::Toggle => self.command(Cmd::Play),
             Cmd::Play if self.state.loaded => self.play("window.__vtr?.play()"),
             // nothing chosen yet: the song of last time, or the first one of the page. Not over the sign-in
             Cmd::Play if !opening && !self.asked_login && !self.needs_login() => match self.settings.get("last").and_then(state::link).and_then(|(v, l)| watch_url(&v, &l)) {
@@ -520,7 +530,8 @@ fn main() {
     }
 
     let shown = match unsafe { CreateEventW(None, true, false, w!("Local\\VIceTubeRadio_panel")) } { Ok(e) => e, Err(e) => { log(&format!("panel event: {e}")); return; } };
-    let mut app = App { shown, leaving: false, wheel: false, window, view, screen, panel, tv_window, tv: None, tv_in: false, code: serde_json::Value::Null, context, media, shared: remote::Shared::new(key), settings, proxy, state: State::default(), game: game.is_some(),
+    let paused = match unsafe { CreateEventW(None, true, false, w!("Local\\VIceTubeRadio_paused")) } { Ok(e) => e, Err(e) => { log(&format!("pause event: {e}")); return; } };
+    let mut app = App { shown, paused, leaving: false, wheel: false, window, view, screen, panel, tv_window, tv: None, tv_in: false, code: serde_json::Value::Null, context, media, shared: remote::Shared::new(key), settings, proxy, state: State::default(), game: game.is_some(),
                         before: None, asked_login: false, opening: None, port: None };
     if app.settings.get("remote") == Some("on") { app.serve(); }
 

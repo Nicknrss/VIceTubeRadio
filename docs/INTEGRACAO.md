@@ -25,7 +25,7 @@ O que o VIceStation precisa saber para instalar e acompanhar o VIceTubeRadio. O 
 Ao ficar pronto, o mod escreve no `VIceTubeRadio.log` uma linha que contém:
 
 ```
-[VIceTubeRadio] v0.4.0 ready
+[VIceTubeRadio] v0.4.1 ready
 ```
 
 ## App

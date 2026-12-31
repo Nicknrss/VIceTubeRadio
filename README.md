@@ -60,7 +60,7 @@ Open the radio wheel (hold d-pad left) in a car and pick the station. Then **let
 | **A** | **Cross** | choose: opens a playlist, an album or an artist, or plays the song |
 | **B** | **Circle** | back; from a tab, closes the panel and the wheel |
 | **LB** / **RB** | **L1** / **R1** | change tab |
-| **X** | **Square** | play or pause; on the search keys, delete |
+| **X** | **Square** | pause, and stay on the station in silence, or play again; on the search keys, delete |
 | **Y** | **Triangle** | search; on the search keys, space |
 | hold **X** + left / right | hold **Square** + left / right | previous or next song |
 | hold **Y** + up / down | hold **Triangle** + up / down | volume |

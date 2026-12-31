@@ -73,13 +73,13 @@ const pt = navigator.language.startsWith('pt'), $ = id => document.getElementByI
 const T = pt ? { home: 'Início', playlists: 'Playlists', albums: 'Álbuns', search: 'Buscar', more: 'Ajustes', type: 'Música ou artista', space: 'Espaço', erase: 'Apagar', clear: 'Limpar',
     wait: 'Carregando…', none: 'Nada encontrado.', empty: 'Nada por aqui ainda.', fail: 'O YouTube Music não respondeu.', again: 'Tentar de novo', login: 'Entre na sua conta do YouTube para ver o que é seu.', enter: 'Entrar', scan: 'Entre com o telefone', scanNote: 'Aponte a câmera para o código e aprove no telefone. Depois de ler, pode fechar o painel: o login termina sozinho.', orType: 'Ou acesse yt.be/activate e digite', making: 'Gerando o código…', guest: 'Usar sem conta', keyboard: 'Entrar com teclado', leave: 'Sair da conta', leaveNote: 'Continua sem conta. As playlists só voltam com um novo login.', change: 'Trocar de conta', changeNote: 'Sai desta e mostra o QR code para entrar com outra.', go: 'Trocar', out: 'Sair', sure: 'Confirmar?', leaving: 'Saindo…',
     recent: 'Buscas recentes', ideas: 'Sugestões', songs: 'Músicas', videos: 'Vídeos', artists: 'Artistas',
-    ad: 'Anúncio', nothing: 'Escolha uma música', playAll: 'Tocar', back: 'Voltar', move: 'Mover', pick: 'Escolher', hold: 'Segure', track: 'Faixa', volume: 'Volume', close: 'Fechar', tabs: 'Trocar aba', pause: 'Tocar ou pausar',
+    ad: 'Anúncio', nothing: 'Escolha uma música', playAll: 'Tocar', back: 'Voltar', move: 'Mover', pick: 'Escolher', hold: 'Segure', track: 'Faixa', volume: 'Volume', close: 'Fechar', tabs: 'Trocar aba', pause: 'Pausar', resume: 'Tocar', paused: 'Pausada',
     openSearch: 'Abrir a busca', searchNote: 'Para digitar, o painel fica aberto sem segurar a roda. O jogo continua rodando.',
     account: 'Conta do YouTube', accountNote: 'Suas playlists, seus álbuns e recomendações.', on: 'Conectada', phone: 'Controlar pelo telefone', phoneNote: 'Mostra um código para a câmera do telefone.', show: 'Mostrar', site: 'YouTube Music completo', siteNote: 'O site inteiro, com mouse e teclado.', open: 'Abrir' }
   : { home: 'Home', playlists: 'Playlists', albums: 'Albums', search: 'Search', more: 'Settings', type: 'Song or artist', space: 'Space', erase: 'Delete', clear: 'Clear',
     wait: 'Loading…', none: 'Nothing found.', empty: 'Nothing here yet.', fail: 'YouTube Music did not answer.', again: 'Try again', login: 'Sign in to YouTube to see what is yours.', enter: 'Sign in', scan: 'Sign in with your phone', scanNote: 'Point your camera at the code and approve on the phone. Once it is read you can close the panel: the sign-in finishes by itself.', orType: 'Or go to yt.be/activate and enter', making: 'Getting the code…', guest: 'Use without an account', keyboard: 'Sign in with a keyboard', leave: 'Sign out', leaveNote: 'Goes on without an account. Your playlists come back when you sign in again.', change: 'Change account', changeNote: 'Signs out and shows the QR code for another one.', go: 'Change', out: 'Sign out', sure: 'Confirm?', leaving: 'Signing out…',
     recent: 'Recent searches', ideas: 'Suggestions', songs: 'Songs', videos: 'Videos', artists: 'Artists',
-    ad: 'Ad', nothing: 'Choose a song', playAll: 'Play', back: 'Back', move: 'Move', pick: 'Select', hold: 'Hold', track: 'Track', volume: 'Volume', close: 'Close', tabs: 'Change tab', pause: 'Play or pause',
+    ad: 'Ad', nothing: 'Choose a song', playAll: 'Play', back: 'Back', move: 'Move', pick: 'Select', hold: 'Hold', track: 'Track', volume: 'Volume', close: 'Close', tabs: 'Change tab', pause: 'Pause', resume: 'Play', paused: 'Paused',
     openSearch: 'Open search', searchNote: 'To type, the panel stays open without holding the wheel. The game goes on running.',
     account: 'YouTube account', accountNote: 'Your playlists, albums and recommendations.', on: 'Connected', phone: 'Control from your phone', phoneNote: 'Shows a code for the phone\'s camera.', show: 'Show', site: 'Full YouTube Music', siteNote: 'The whole site, with mouse and keyboard.', open: 'Open' };
 document.documentElement.lang = pt ? 'pt-BR' : 'en';
@@ -92,7 +92,7 @@ const text = (title, by) => { const d = make('div'); d.style.minWidth = 0; d.app
 
 // wheel: open while the game's radio wheel is held, moved by the mod (asi/src/pad.rs), without the keyboard focus.
 // Otherwise it was opened with the shortcut and has the focus: keys, mouse and the whole controller.
-let tab = 'home', number = 0, data = {}, inside = null, signedIn = false, query = '', wheel = false, keep = false, sony = false, volume = 100, volumeAt = 0;
+let playing = false, tab = 'home', number = 0, data = {}, inside = null, signedIn = false, query = '', wheel = false, keep = false, sony = false, volume = 100, volumeAt = 0;
 const TABS = ['home', 'playlists', 'albums', 'search', 'more'];
 
 // ---- what the controller is on
@@ -315,7 +315,7 @@ function help(words) {
   const k = (t, c) => make('kbd', c, t), group = (...e) => { const s = make('span'); s.append(...e); return s; };
   const lt = sony ? 'L2' : 'LT', rt = sony ? 'R2' : 'RT', x = () => sony ? k('□', 'x') : k('X', 'x'), y = () => sony ? k('△', 'y') : k('Y', 'y'), hold = () => make('i', '', T.hold);
   const next = inside ? T.back : T[TABS[(TABS.indexOf(tab) + 1) % TABS.length]];
-  const x2 = typing() ? T.erase : T.pause, y2 = typing() ? T.space : T.search;
+  const x2 = typing() ? T.erase : playing ? T.pause : T.resume, y2 = typing() ? T.space : T.search;
   $('help').replaceChildren(...(typeof words === 'string' ? [group(words)]
     : keep && wheel ? [group(k(sony ? '✕' : 'A'), T.pick), group(k(sony ? '○' : 'B'), inside ? T.back : T.close), group(x(), x2), group(y(), y2), group(k(sony ? 'L1' : 'LB'), k(sony ? 'R1' : 'RB'), T.tabs), group(hold(), x(), k('←'), k('→'), T.track), group(hold(), y(), k('↑'), k('↓'), T.volume)]
     : wheel ? [group(k(lt), k(rt), T.move), group(x(), T.pick), group(y(), next), group(hold(), x(), k(lt), k(rt), T.track), group(hold(), y(), k(lt), k(rt), T.volume)]
@@ -338,7 +338,8 @@ window.__panel = {
   state(s) {
     if (s.logged_in !== signedIn) { signedIn = s.logged_in; for (const t of ['home', 'playlists', 'albums']) delete data[t]; if (!inside && tab !== 'search') go(tab); }
     if (Date.now() - volumeAt > 3000) volume = Math.round(s.volume);
-    $('title').textContent = s.title || T.nothing; $('artist').textContent = s.ad ? T.ad : s.artist;
+    $('title').textContent = s.title || T.nothing; $('artist').textContent = s.ad ? T.ad : s.loaded && !s.playing ? `${T.paused} • ${s.artist}` : s.artist;
+    if (s.playing !== playing) { playing = s.playing; help(); }
     if ($('art').dataset.src !== s.art) {
       $('art').dataset.src = s.art; const ok = /^https:\/\/[^"\\\s]+$/.test(s.art);
       ok ? $('art').src = s.art : $('art').src = BLANK; $('tint').style.backgroundImage = ok ? `url("${s.art}")` : '';

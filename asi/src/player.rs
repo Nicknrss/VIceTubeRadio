@@ -279,9 +279,27 @@ pub fn wheel(what: &str) -> bool {
 }
 
 /// VIceTubeRadio.exe says its panel is on the screen (app/src/main.rs, `shown`). None: the app is gone, or too old to say.
-pub fn panel_shown() -> Option<bool> {
+pub fn panel_shown() -> Option<bool> { said("Local\\VIceTubeRadio_panel") }
+
+const PAUSED: &str = "Local\\VIceTubeRadio_paused";
+/// The player paused the music in the panel or on the phone (app/src/main.rs, `paused`): the station stays tuned, silent,
+/// and is not started again for them.
+pub fn paused() -> bool { said(PAUSED) == Some(true) && look().is_some_and(|t| t.kind == Kind::Own) }
+
+/// Another station was chosen: the pause is over, and coming back plays.
+pub fn unpause() {
+    use windows_sys::Win32::System::Threading::{OpenEventW, ResetEvent, EVENT_MODIFY_STATE};
+    let name: Vec<u16> = PAUSED.encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let e = OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr());
+        if !e.is_null() { ResetEvent(e); CloseHandle(e); }
+    }
+}
+
+/// An event VIceTubeRadio.exe keeps set or not.
+fn said(name: &str) -> Option<bool> {
     use windows_sys::Win32::System::Threading::{OpenEventW, WaitForSingleObject, SYNCHRONIZATION_SYNCHRONIZE};
-    let name: Vec<u16> = "Local\\VIceTubeRadio_panel".encode_utf16().chain(Some(0)).collect();
+    let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
     unsafe {
         let e = OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
         if e.is_null() { return None; }
@@ -295,6 +313,23 @@ pub fn panel_shown() -> Option<bool> {
 mod tests {
     use super::*;
     fn p(pid: u32, parent: u32, exe: &str) -> Proc { Proc { pid, parent, exe: exe.into() } }
+
+    #[test]
+    fn reads_what_the_app_says() {
+        use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, SetEvent};
+        let name = format!("Local\\VIceTubeRadio_test_{}", std::process::id());
+        assert_eq!(said(&name), None);
+        let w: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        unsafe {
+            let e = CreateEventW(std::ptr::null(), 1, 0, w.as_ptr());
+            assert_eq!(said(&name), Some(false));
+            SetEvent(e);
+            assert_eq!((said(&name), said(&name)), (Some(true), Some(true))); // looking does not clear it
+            ResetEvent(e);
+            assert_eq!(said(&name), Some(false));
+            CloseHandle(e);
+        }
+    }
 
     #[test]
     fn own_app_first_with_its_webview() {

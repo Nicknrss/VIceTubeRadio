@@ -491,7 +491,11 @@ impl Link {
         if want && !self.ours_playing { self.was_playing = playing; }
         if want && playing { self.ours_playing = true; }
         // closing() again: the media calls above can take a while, and a close meanwhile has put the volume back
-        if want && !playing && !crate::close::closing() {
+        if other { crate::player::unpause(); }
+        let paused = crate::player::paused();
+        if want && !playing && paused {
+            // paused by the player, who stays on the station: silent until they play again or choose another one
+        } else if want && !playing && !crate::close::closing() {
             s.TryPlayAsync()?.join()?; self.ours_playing = true;
         } else if !want && playing && self.ours_playing && !grace {
             if self.was_playing && !self.pause_on_start {
@@ -510,7 +514,7 @@ impl Link {
         }
         let via = if by_radio || !by_game { "" } else if own { " via=own" } else { " via=world" };
         self.state(format!("ours={want} radio_on={on}{via}{} app={} {title}",
-            if grace { " (grace)" } else { "" }, status_name(status)));
+            if grace { " (grace)" } else if want && paused { " (paused by the player)" } else { "" }, status_name(status)));
         Ok(())
     }
 }
