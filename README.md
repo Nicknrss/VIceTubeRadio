@@ -13,7 +13,9 @@ It plays from the car like any other station, and you choose the music with the 
 
 </div>
 
-> **Status: early version.** Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. The wheel that stays open (0.4.0) and the pause that keeps (0.4.1) are tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
+> **Status: beta.** I am still working on it and updating it often, so expect some bugs. **Testing it helps a lot:** good or bad, tell me how it went in an [issue](https://github.com/Nicknrss/VIceTubeRadio/issues), with your port, your controller and `VIceTubeRadio.log` from the `mods` folder.
+>
+> Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. The wheel that stays open (0.4.0) and the pause that keeps (0.4.1) are tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
 > A fan project, not affiliated with Rockstar Games, Take-Two Interactive, Google or YouTube.
 
 ## What it does
@@ -59,6 +61,12 @@ The app opens and closes with the game from then on. Do not use it together with
 The remote is off until you press that button. It answers only devices on your local network that have the key in the code. The connection is plain HTTP, so use it on a network you trust. **Disconnect phones** makes a new key.
 
 ## Controls
+
+<div align="center">
+<img src="docs/panel.gif" alt="The panel: searching with the controller, playing a song and pausing it" width="800">
+
+<sub>The 0.4.1 panel, recorded on the desktop.</sub>
+</div>
 
 Open the radio wheel (hold d-pad left) in a car and pick the station. Then **let go: the wheel stays open**, in slow motion, and the controller is the panel's until you close it with **B**:
 
