@@ -7,12 +7,20 @@
 **YouTube Music as a real station on GTA VI's radio.**
 It plays from the car like any other station, and you choose the music with the controller, under the radio wheel.
 
+<img src="docs/in-game.jpg" alt="GTA VI with the radio wheel open on the YouTube Music station and the VIceTubeRadio panel under it: the song playing on the left, the home page with mixes on the right" width="900">
+
+<sub>In the game, version 0.3.0. The buttons at the bottom of the panel have changed since: see <a href="#controls">Controls</a>.</sub>
+
 </div>
 
-> **Status: early version, not tried in the game yet.** The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports. The YouTube Music side is new.
+> **Status: early version.** Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. The wheel that stays open (0.4.0) and the pause that keeps (0.4.1) are tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
 > A fan project, not affiliated with Rockstar Games, Take-Two Interactive, Google or YouTube.
 
 ## What it does
+
+<div align="center">
+<img src="docs/wheel.jpg" alt="The radio wheel with YouTube Music chosen between the game's own stations, showing the album cover, Un Verano Sin Ti and Bad Bunny" width="700">
+</div>
 
 - **A station on the wheel:** "YouTube Music", with the song, the artists and the album cover.
 - **Through the game's audio:** the car's speakers, the radio volume and the game's effects.
