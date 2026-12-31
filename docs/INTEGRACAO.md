@@ -25,7 +25,7 @@ O que o VIceStation precisa saber para instalar e acompanhar o VIceTubeRadio. O 
 Ao ficar pronto, o mod escreve no `VIceTubeRadio.log` uma linha que contém:
 
 ```
-[VIceTubeRadio] v0.2.0 ready
+[VIceTubeRadio] v0.3.0 ready
 ```
 
 ## App
@@ -34,4 +34,4 @@ Ao ficar pronto, o mod escreve no `VIceTubeRadio.log` uma linha que contém:
 - `VIceTubeRadio.exe --game <pid>`: abre escondido e fecha quando esse processo terminar. É como o mod o abre.
 - `VIceTubeRadio.exe icon <imagem> [saída]`: gera o `icon_rgba.bin`.
 
-Atalho global: `Ctrl+Shift+Y`, que abre e fecha o painel. Com a roda do rádio segurada na estação (direcional para a esquerda, no carro), o painel abre sozinho e usa `LT`, `RT`, `X`, `Y` e `B`. O VIceMenu usa F4 (F2 no VIctory Bogdy) e `RB + ↓`, sem conflito.
+Atalho global: `Ctrl+Shift+Y`, que abre e fecha o painel. Com a roda do rádio segurada na estação (direcional para a esquerda, no carro), o painel abre sozinho e usa `LT`, `RT`, `X`, `Y` e `B`. O login também é feito ali, com um QR code: não é preciso abrir o `.exe` antes. O VIceMenu usa F4 (F2 no VIctory Bogdy) e `RB + ↓`, sem conflito.

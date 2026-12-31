@@ -51,6 +51,10 @@ input.at{border-color:var(--red);background:#18181c}input::placeholder{color:#a5
 .keys{display:grid;grid-template-columns:repeat(10,1fr);gap:.25em}
 .key{height:2.2em;border-radius:.35em;background:var(--chip);text-align:center}
 .key.w3{grid-column:span 3}.key.w4{grid-column:span 4}
+.scan{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.8em;align-items:center;height:100%;padding:0 1em}
+.scan .qr{height:52vh;width:52vh;border-radius:.6em;background:var(--chip) center/cover;display:grid;place-items:center;color:var(--soft);font-weight:400}
+.scan h1{white-space:normal}.scan .note{margin:.7em 0}.scan .code{font-size:1.7em;font-weight:700;letter-spacing:.04em;margin-bottom:.6em}
+.scan .play{display:block;margin-top:.45em;background:var(--chip)}.scan .play.at{background:var(--red)}
 .note{color:var(--soft);font-weight:400;max-width:34em;margin:.8em .3em}
 footer{grid-column:1/-1;display:flex;gap:1.5em;margin:0 1.1em;padding:.6em 0 .7em;border-top:1px solid #ffffff1c;font-size:.86em;white-space:nowrap;overflow:hidden}
 kbd{font:inherit;font-size:.86em;font-weight:700;background:#fff;color:#111;border-radius:.3em;padding:.05em .45em;margin-right:.3em}
@@ -64,12 +68,12 @@ kbd.x{background:#2f7de1;color:#fff;border-radius:1em}kbd.y{background:#f2c811;b
 <script>
 const pt = navigator.language.startsWith('pt'), $ = id => document.getElementById(id);
 const T = pt ? { home: 'Início', playlists: 'Playlists', albums: 'Álbuns', search: 'Buscar', more: 'Ajustes', type: 'Música ou artista', space: 'Espaço', erase: 'Apagar', clear: 'Limpar',
-    wait: 'Carregando…', none: 'Nada encontrado.', empty: 'Nada por aqui ainda.', fail: 'O YouTube Music não respondeu.', again: 'Tentar de novo', login: 'Entre na sua conta do YouTube para ver o que é seu.', enter: 'Entrar',
+    wait: 'Carregando…', none: 'Nada encontrado.', empty: 'Nada por aqui ainda.', fail: 'O YouTube Music não respondeu.', again: 'Tentar de novo', login: 'Entre na sua conta do YouTube para ver o que é seu.', enter: 'Entrar', scan: 'Entre com o telefone', scanNote: 'Aponte a câmera para o código e aprove no telefone. Depois de ler, pode fechar o painel: o login termina sozinho.', orType: 'Ou acesse yt.be/activate e digite', making: 'Gerando o código…', guest: 'Usar sem conta', keyboard: 'Entrar com teclado', leave: 'Sair',
     ad: 'Anúncio', nothing: 'Escolha uma música', playAll: 'Tocar', back: 'Voltar', move: 'Mover', pick: 'Escolher', hold: 'Segure', track: 'Faixa', volume: 'Volume', close: 'Fechar', tabs: 'Trocar aba', pause: 'Tocar ou pausar',
     openSearch: 'Abrir a busca', searchNote: 'Para digitar, o painel fica aberto sem segurar a roda. O jogo continua rodando.',
     account: 'Conta do YouTube', accountNote: 'Suas playlists, seus álbuns e recomendações.', on: 'Conectada', phone: 'Controlar pelo telefone', phoneNote: 'Mostra um código para a câmera do telefone.', show: 'Mostrar', site: 'YouTube Music completo', siteNote: 'O site inteiro, com mouse e teclado.', open: 'Abrir' }
   : { home: 'Home', playlists: 'Playlists', albums: 'Albums', search: 'Search', more: 'Settings', type: 'Song or artist', space: 'Space', erase: 'Delete', clear: 'Clear',
-    wait: 'Loading…', none: 'Nothing found.', empty: 'Nothing here yet.', fail: 'YouTube Music did not answer.', again: 'Try again', login: 'Sign in to YouTube to see what is yours.', enter: 'Sign in',
+    wait: 'Loading…', none: 'Nothing found.', empty: 'Nothing here yet.', fail: 'YouTube Music did not answer.', again: 'Try again', login: 'Sign in to YouTube to see what is yours.', enter: 'Sign in', scan: 'Sign in with your phone', scanNote: 'Point your camera at the code and approve on the phone. Once it is read you can close the panel: the sign-in finishes by itself.', orType: 'Or go to yt.be/activate and enter', making: 'Getting the code…', guest: 'Use without an account', keyboard: 'Sign in with a keyboard', leave: 'Sign out',
     ad: 'Ad', nothing: 'Choose a song', playAll: 'Play', back: 'Back', move: 'Move', pick: 'Select', hold: 'Hold', track: 'Track', volume: 'Volume', close: 'Close', tabs: 'Change tab', pause: 'Play or pause',
     openSearch: 'Open search', searchNote: 'To type, the panel stays open without holding the wheel. The game goes on running.',
     account: 'YouTube account', accountNote: 'Your playlists, albums and recommendations.', on: 'Connected', phone: 'Control from your phone', phoneNote: 'Shows a code for the phone\'s camera.', show: 'Show', site: 'Full YouTube Music', siteNote: 'The whole site, with mouse and keyboard.', open: 'Open' };
@@ -106,6 +110,7 @@ function tabs() {
 }
 function go(t) {
   tab = t; inside = null; tabs();
+  if (login.needed && t !== 'more') { drawLogin(); return; }
   if (t === 'search') drawSearch(); else if (t === 'more') drawMore(); else if (data[t]) draw(t); else load(t);
 }
 function say(words, action, act) {
@@ -113,8 +118,18 @@ function say(words, action, act) {
   if (action) d.append(button('play', action, act));
   $('main').replaceChildren(d); settle();
 }
+// YouTube's own code for televisions (tv.js)
+let login = { needed: false, code: null, tv: false };
+function drawLogin() {
+  const box = make('div', 'scan'), qr = make('div', 'qr'), side = make('div'), c = login.code;
+  if (c && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(c.art)) qr.style.backgroundImage = `url("${c.art}")`; else qr.textContent = T.making;
+  side.append(make('h1', '', T.scan), make('p', 'note', T.scanNote));
+  if (c) side.append(make('small', '', T.orType), make('div', 'code', c.text));
+  side.append(button('play', T.guest, () => send('guest')), button('play', T.keyboard, () => send('keyboard')));
+  box.append(qr, side); $('main').replaceChildren(box); $('main').scrollTop = 0; settle();
+}
 function load(t) {
-  if ((t === 'playlists' || t === 'albums') && !signedIn) { say(T.login, T.enter, () => send('site')); return; }
+  if ((t === 'playlists' || t === 'albums') && !signedIn) { say(T.login, T.enter, () => send('code')); return; }
   say(T.wait);
   request('browse', { what: t }, () => { if (tab === t && !inside) say(T.fail, T.again, () => load(t)); });
 }
@@ -146,7 +161,7 @@ function draw(t) {
 let came = 0;
 function enter(i) {
   came = Math.max(0, things().indexOf(at)); inside = i; tabs(); say(T.wait);
-  request('browse', { what: i.browse }, () => { if (inside === i) say(T.fail, T.again, () => { const c = came; enter(i); came = c; }); });
+  request('browse', { what: i.browse, tv: !!i.tv }, () => { if (inside === i) say(T.fail, T.again, () => { const c = came; enter(i); came = c; }); });
 }
 function leave() { inside = null; ++number; clearInterval(waiting); const c = came; go(tab); point(things()[c]); }
 function songs(d) {
@@ -159,7 +174,8 @@ const line = s => { const b = button('line', '', () => play(s)); b.append(pictur
 
 function drawMore() {
   const row = (title, note, state, act) => { const b = button('line set', '', act); b.append(text(title, note), make('span', 'end', state)); return b; };
-  $('main').replaceChildren(row(T.account, T.accountNote, signedIn ? T.on : T.enter, () => send('site')), row(T.phone, T.phoneNote, T.show, () => send('phone')), row(T.site, T.siteNote, T.open, () => send('site')));
+  const account = login.tv ? row(T.account, T.on, T.leave, () => send('leave')) : signedIn ? row(T.account, T.accountNote, T.on, () => send('site')) : row(T.account, T.accountNote, T.enter, () => { send('code'); go('home'); });
+  $('main').replaceChildren(account, row(T.phone, T.phoneNote, T.show, () => send('phone')), ...(login.tv ? [] : [row(T.site, T.siteNote, T.open, () => send('site'))]));
   settle();
 }
 
@@ -274,9 +290,13 @@ window.__panel = {
   opened(d) {
     const typed = wheel && !d.wheel && tab === 'search';
     wheel = d.wheel; sony = d.wheel ? d.sony : sony; opening = true; held.clear(); was = {}; help();
-    if (tab === 'search' || typed) drawSearch(); else if (!inside && tab !== 'more' && !data[tab]) load(tab); else if (at?.isConnected) point(at); else settle();
+    if (login.needed && tab !== 'more') drawLogin(); else if (tab === 'search' || typed) drawSearch(); else if (!inside && tab !== 'more' && !data[tab]) load(tab); else if (at?.isConnected) point(at); else settle();
   },
   act(k) { act[k]?.(); },
+  login(d) {
+    const same = d.needed === login.needed && d.tv === login.tv && d.code?.text === login.code?.text; login = d;
+    if (!same && !inside && (tab !== 'search' || d.needed || $('main').querySelector('.scan'))) go(tab);
+  },
   state(s) {
     if (s.logged_in !== signedIn) { signedIn = s.logged_in; for (const t of ['home', 'playlists', 'albums']) delete data[t]; if (!inside && tab !== 'search') go(tab); }
     if (Date.now() - volumeAt > 3000) volume = Math.round(s.volume);

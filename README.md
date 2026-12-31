@@ -22,7 +22,7 @@ It plays from the car like any other station, and you choose the music with the 
 - **Follows the radio:** tune in and it plays, tune away and it pauses.
 - **Dances to the beat:** the in-car dance follows the song's tempo.
 
-It is written in Rust. The two pages it shows, the phone's remote and a small script inside YouTube Music, are HTML and JavaScript, because that is what a browser runs.
+It is written in Rust. The pages it shows and the small scripts inside YouTube's pages are HTML and JavaScript, because that is what a browser runs.
 
 ## Requirements
 
@@ -34,8 +34,10 @@ It is written in Rust. The two pages it shows, the phone's remote and a small sc
 
 1. Download `VIceTubeRadio.zip` from the [releases](https://github.com/Nicknrss/VIceTubeRadio/releases).
 2. Close the game and put `VIceTubeRadio.asi` and `VIceTubeRadio.exe` in your port's `mods` folder.
-3. Open `VIceTubeRadio.exe` once. **It asks you to sign in to YouTube first**, on Google's own page. The app never sees your password; the sign-in stays in its own browser profile on your PC.
-4. Start the game, get in a car and pick **YouTube Music** on the wheel. Keep the wheel held and the panel opens.
+3. Start the game, get in a car and pick **YouTube Music** on the wheel. Keep the wheel held and the panel opens.
+4. **Sign in with your phone:** point its camera at the QR code in the panel and approve. You can let the wheel go once it is read. The panel also offers to go on without an account, or to sign in with the keyboard.
+
+The app never sees your password; the sign-in stays in its own browser profile on your PC.
 
 The app opens and closes with the game from then on. Do not use it together with GTA VI Spotify Radio (`vi_radio.asi`): both change the same places, so this one stays idle if it finds the other.
 
@@ -91,6 +93,7 @@ For your own station icon: `VIceTubeRadio.exe icon picture.png icon_rgba.bin`, a
 
 ## Good to know
 
+- **How the QR code works:** it is the sign-in of YouTube for televisions, and the music then plays from that page, hidden. It is not made for apps like this one, so a change at YouTube can stop it; signing in with the keyboard uses YouTube Music's site instead. To sign out, open **Settings** in the panel, or remove the device in your Google account.
 - **Ads play on the station** without YouTube Premium.
 - Keep YouTube Music's own volume at 100% and use the radio's.
 - While the station plays, the app is turned down in Windows' volume mixer, so you hear it only through the game. It goes back up when you tune away or close the game. After a crash, the next game start puts it back.

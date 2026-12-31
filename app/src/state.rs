@@ -26,6 +26,8 @@ pub enum Cmd { Play, Pause, Toggle, Next, Previous, Volume(u8), Open { video: St
 #[derive(Debug)]
 pub enum Event {
     Page(String),
+    /// A message of YouTube's page for televisions (tv.js).
+    Tv(String),
     Do(Cmd),
     /// A search from the phone: its number and the words; the answer goes to remote.rs.
     Search(u64, String),
@@ -37,6 +39,8 @@ pub enum Event {
     Toggle,
     /// Started again by hand: the full window.
     Show,
+    /// WebView2 itself crashed: the app starts again.
+    Crashed,
     Quit,
 }
 

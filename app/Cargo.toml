@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 wry = "0.58"
+webview2-com = "0.39" # the one wry uses
 tao = "0.38"
 global-hotkey = "0.11"
 tiny_http = "0.12"
