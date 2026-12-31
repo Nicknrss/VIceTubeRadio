@@ -39,6 +39,8 @@ pub enum Event {
     Toggle,
     /// Started again by hand: the full window.
     Show,
+    /// The browser's data is deleted: signed out.
+    Cleared,
     /// WebView2 itself crashed: the app starts again.
     Crashed,
     Quit,

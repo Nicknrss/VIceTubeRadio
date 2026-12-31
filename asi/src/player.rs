@@ -278,6 +278,19 @@ pub fn wheel(what: &str) -> bool {
     }
 }
 
+/// VIceTubeRadio.exe says its panel is on the screen (app/src/main.rs, `shown`). None: the app is gone, or too old to say.
+pub fn panel_shown() -> Option<bool> {
+    use windows_sys::Win32::System::Threading::{OpenEventW, WaitForSingleObject, SYNCHRONIZATION_SYNCHRONIZE};
+    let name: Vec<u16> = "Local\\VIceTubeRadio_panel".encode_utf16().chain(Some(0)).collect();
+    unsafe {
+        let e = OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+        if e.is_null() { return None; }
+        let set = WaitForSingleObject(e, 0) == 0;
+        CloseHandle(e);
+        Some(set)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

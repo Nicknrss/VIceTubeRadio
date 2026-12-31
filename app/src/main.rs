@@ -24,13 +24,13 @@ use tao::event::{Event as Tao, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder};
-use windows::core::{w, HSTRING};
-use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HWND, RECT};
+use windows::core::{w, Interface, HSTRING};
+use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::{SetCurrentProcessExplicitAppUserModelID, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use webview2_com::{Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, ProcessFailedEventHandler};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, ClearBrowsingDataCompletedHandler, ProcessFailedEventHandler};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 const HOME: &str = "https://music.youtube.com/";
@@ -45,7 +45,8 @@ const BROWSER: &str = "--autoplay-policy=no-user-gesture-required --disable-back
     --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
     --disable-features=HardwareMediaKeyHandling,CalculateNativeWinOcclusion,msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 /// What the mod can say (asi/src/player.rs has the same names): the wheel, then panel.html's `act`s.
-const WHEEL: [&str; 11] = ["open", "open_sony", "close", "before", "after", "ok", "tab", "previous", "next", "quieter", "louder"];
+const WHEEL: [&str; 22] = ["open", "open_sony", "keep", "keep_sony", "close", "before", "after", "ok", "tab", "previous", "next", "quieter", "louder",
+    "up", "down", "left", "right", "back", "toggle", "search", "lb", "rb"];
 /// A page being opened gets this long to start playing before another Play opens one again: the station asks several
 /// times a second until it plays.
 const OPENING: Duration = Duration::from_secs(12);
@@ -62,6 +63,8 @@ pub fn log(msg: &str) {
 }
 
 struct App {
+    shown: HANDLE,         // set while the panel is on the screen: the mod holds the radio wheel for it (asi/src/pad.rs)
+    leaving: bool,         // signing out: what the page still says about the account is old
     wheel: bool,           // the panel was opened by the game's radio wheel, not by the shortcut
     window: Window,
     view: WebView,
@@ -106,12 +109,14 @@ impl App {
 
     /// The panel under the game's row of radios. With the wheel (`wheel`) the game keeps the keyboard focus and the mod
     /// says what the controller does; with the shortcut the panel has the focus.
-    fn open_panel(&mut self, wheel: bool, sony: bool) {
+    /// `keep`: the mod holds the wheel, and the whole controller is the panel's.
+    fn open_panel(&mut self, wheel: bool, sony: bool, keep: bool) {
         if !wheel && self.asked_login { self.show(); return; } // signing in with the keyboard
         if wheel && self.window.is_visible() { return; } // the full window is in use
         let (front, own) = (unsafe { GetForegroundWindow() }.0 as isize, HWND(self.screen.hwnd() as *mut _));
         if front != 0 && front != self.window.hwnd() && front != self.screen.hwnd() { self.before = Some(front); }
         self.wheel = wheel;
+        unsafe { let _ = SetEvent(self.shown); }
         if !wheel { self.window.set_visible(false); }
         if let Some(r) = monitor_of(self.before.unwrap_or(front)) {
             let (x, y, w, h) = place(&r);
@@ -125,12 +130,12 @@ impl App {
             let _ = self.panel.focus();
         }
         self.tell_state();
-        self.tell("opened", serde_json::json!({ "wheel": wheel, "sony": sony }));
+        self.tell("opened", serde_json::json!({ "wheel": wheel, "sony": sony, "keep": keep }));
     }
 
     fn panel_open(&self) -> bool { unsafe { IsWindowVisible(HWND(self.screen.hwnd() as *mut _)) }.as_bool() }
 
-    fn hide_panel(&self) { unsafe { let _ = ShowWindow(HWND(self.screen.hwnd() as *mut _), SW_HIDE); } }
+    fn hide_panel(&self) { unsafe { let _ = ShowWindow(HWND(self.screen.hwnd() as *mut _), SW_HIDE); let _ = ResetEvent(self.shown); } }
 
     fn close_panel(&mut self) {
         self.hide_panel();
@@ -143,8 +148,7 @@ impl App {
     /// What the mod says about the radio wheel.
     fn on_wheel(&mut self, what: &str) {
         match what {
-            "open" => if !self.panel_open() { self.open_panel(true, false) },
-            "open_sony" => if !self.panel_open() { self.open_panel(true, true) },
+            "open" | "open_sony" | "keep" | "keep_sony" => if !self.panel_open() { self.open_panel(true, what.ends_with("sony"), what.starts_with("keep")) },
             // the wheel let go: only what it opened closes
             "close" => if self.wheel && self.panel_open() { self.close_panel() },
             act => if self.wheel && self.panel_open() { self.tell("act", serde_json::json!(act)) },
@@ -161,14 +165,19 @@ impl App {
         let (data, text) = (&m["data"], |k: &str| m["data"][k].as_str().unwrap_or("").to_string());
         let n = data["n"].as_u64().unwrap_or(0);
         match m["kind"].as_str() {
-            Some("ready") => self.tell_state(),
+            Some("ready") => {
+                let old = self.settings.get("searches").and_then(|s| serde_json::from_str(s).ok()).unwrap_or(serde_json::Value::Null);
+                self.tell("searches", old);
+                self.tell_state();
+            }
             Some("close") => self.close_panel(),
-            Some("focus") => self.open_panel(false, false),
+            Some("focus") => self.open_panel(false, false, false),
             Some("site") => { self.hide_panel(); self.show(); }
             Some("keyboard") => { self.hide_panel(); self.sign_in(); }
             Some("code") => { self.settings.set("login", "on"); self.start_tv(); self.tell_state(); }
             Some("guest") => { self.settings.set("login", "off"); self.tell_state(); }
-            Some("leave") => self.leave(),
+            Some("leave") => self.leave(data["switch"] == true),
+            Some("searches") => self.settings.set("searches", &data.to_string()),
             Some("phone") => { self.hide_panel(); self.show(); self.phone(); }
             Some("volume") => if let Some(v) = data.as_u64() { self.command(Cmd::Volume(v.min(100) as u8)); },
             Some("do") => match data.as_str() {
@@ -178,7 +187,8 @@ impl App {
                 _ => {}
             },
             Some("open") => self.command(Cmd::Open { video: text("video"), list: text("list") }),
-            Some("search") => self.run(&format!("window.__vtr?.search({n}, {}, 'panel_found')", serde_json::json!(text("q")))),
+            Some("search") => self.run(&format!("window.__vtr?.find({n}, {})", serde_json::json!(text("q")))),
+            Some("suggest") => self.run(&format!("window.__vtr?.suggest({})", serde_json::json!(text("q")))),
             Some("browse") if self.tv_in && (data["tv"] == true || matches!(data["what"].as_str(), Some("home" | "playlists" | "albums"))) =>
                 self.run_tv(&format!("window.__vtr?.browse({n}, {})", serde_json::json!(text("what")))),
             Some("browse") => self.run(&format!("window.__vtr?.browse({n}, {})", serde_json::json!(text("what")))),
@@ -244,7 +254,7 @@ impl App {
                     self.run("window.__vtr?.pause()");
                     self.state(s);
                     self.tell_state();
-                    if !self.game { self.window.set_visible(false); if !self.panel_open() { self.open_panel(false, false); } }
+                    if !self.game { self.window.set_visible(false); if !self.panel_open() { self.open_panel(false, false, false); } }
                 } else { self.state(s); }
             },
             Some("shelves") => self.tell("shelves", data),
@@ -252,14 +262,32 @@ impl App {
         }
     }
 
-    /// The television's account is forgotten on this PC.
-    fn leave(&mut self) {
-        if !self.tv_in { return; }
-        self.run_tv("window.__vtr?.leave()");
+    /// Signs out on this PC, however it was signed in: everything the app's browser keeps is deleted. `switch`: the panel
+    /// then asks for the next account; otherwise it goes on without one.
+    fn leave(&mut self, switch: bool) {
+        self.play("window.__vtr?.pause()");
+        self.leaving = true;
+        self.tv = None;
         self.tv_in = false;
+        self.code = serde_json::Value::Null;
         self.settings.set("tv", "off");
+        self.settings.set("login", if switch { "on" } else { "off" });
+        self.settings.set("last", "");
         self.state(State::default());
         self.tell_state();
+        let p = self.proxy.clone();
+        let done = ClearBrowsingDataCompletedHandler::create(Box::new(move |r| {
+            if let Err(e) = r { log(&format!("signing out: {e}")); }
+            let _ = p.send_event(Event::Cleared);
+            Ok(())
+        }));
+        let r = unsafe { self.view.webview().cast::<ICoreWebView2_13>().and_then(|v| v.Profile()).and_then(|p| p.cast::<ICoreWebView2Profile2>()).and_then(|p| p.ClearBrowsingDataAll(&done)) };
+        if let Err(e) = r { log(&format!("signing out: {e}")); self.left(); }
+    }
+
+    fn left(&mut self) {
+        log("signed out");
+        if let Err(e) = self.view.load_url(HOME) { log(&format!("page: {e}")); }
     }
 
     fn go(&mut self, url: &str) {
@@ -301,6 +329,7 @@ impl App {
                 self.shared.found(n, serde_json::from_value(data["songs"].clone()).unwrap_or_default());
             }
             Some("panel_found") => self.tell("found", data),
+            Some("suggested") => self.tell("suggested", data),
             Some("shelves") => self.tell("shelves", data),
             Some("phone") => self.phone(),
             Some("phone_reset") => {
@@ -315,6 +344,7 @@ impl App {
 
     /// The player of YouTube Music's site.
     fn music(&mut self, s: State) {
+        if self.leaving { if s.logged_in { return; } self.leaving = false; }
         if s.logged_in {
             if self.asked_login {
                 self.asked_login = false;
@@ -489,7 +519,8 @@ fn main() {
         });
     }
 
-    let mut app = App { wheel: false, window, view, screen, panel, tv_window, tv: None, tv_in: false, code: serde_json::Value::Null, context, media, shared: remote::Shared::new(key), settings, proxy, state: State::default(), game: game.is_some(),
+    let shown = match unsafe { CreateEventW(None, true, false, w!("Local\\VIceTubeRadio_panel")) } { Ok(e) => e, Err(e) => { log(&format!("panel event: {e}")); return; } };
+    let mut app = App { shown, leaving: false, wheel: false, window, view, screen, panel, tv_window, tv: None, tv_in: false, code: serde_json::Value::Null, context, media, shared: remote::Shared::new(key), settings, proxy, state: State::default(), game: game.is_some(),
                         before: None, asked_login: false, opening: None, port: None };
     if app.settings.get("remote") == Some("on") { app.serve(); }
 
@@ -503,9 +534,10 @@ fn main() {
                 Event::Do(cmd) => app.command(cmd),
                 Event::Search(n, q) => app.run(&format!("window.__vtr?.search({n}, {})", serde_json::json!(q))),
                 Event::Panel(body) => app.panel(&body),
-                Event::Toggle => if app.panel_open() { app.close_panel() } else if app.window.is_visible() && app.game { app.hide() } else { app.open_panel(false, false) },
+                Event::Toggle => if app.panel_open() { app.close_panel() } else if app.window.is_visible() && app.game { app.hide() } else { app.open_panel(false, false, false) },
                 Event::Wheel(what) => app.on_wheel(what),
-                Event::Show => if app.tv_in { app.open_panel(false, false) } else { app.show() },
+                Event::Cleared => app.left(),
+                Event::Show => if app.tv_in { app.open_panel(false, false, false) } else { app.show() },
                 Event::Crashed => {
                     // not for ever: five in one game, unless it held for ten minutes
                     let times = if started.elapsed() > Duration::from_secs(600) { 1 } else { again + 1 };

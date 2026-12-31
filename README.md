@@ -16,8 +16,9 @@ It plays from the car like any other station, and you choose the music with the 
 
 - **A station on the wheel:** "YouTube Music", with the song, the artists and the album cover.
 - **Through the game's audio:** the car's speakers, the radio volume and the game's effects.
-- **Choose without leaving the game:** hold the radio wheel on the station and a panel opens under the radios, with your home page, playlists, albums and their songs. It goes away with the wheel.
-- **Search and the keyboard:** `Ctrl+Shift+Y` opens the same panel for the keyboard, the mouse and the whole controller.
+- **Choose without leaving the game:** pick the station on the radio wheel and a panel opens under the radios, with your home page, playlists, albums and their songs. Let go of the d-pad: the wheel stays open until you close it.
+- **Search with the controller:** keys on the screen, suggestions as you type, your recent searches, and songs, videos, artists, albums and playlists.
+- **The keyboard:** `Ctrl+Shift+Y` opens the same panel for the keyboard and the mouse.
 - **Your phone as the remote:** read a QR code, then play, pause, skip, search and change the volume.
 - **Follows the radio:** tune in and it plays, tune away and it pauses.
 - **Dances to the beat:** the in-car dance follows the song's tempo.
@@ -34,8 +35,8 @@ It is written in Rust. The pages it shows and the small scripts inside YouTube's
 
 1. Download `VIceTubeRadio.zip` from the [releases](https://github.com/Nicknrss/VIceTubeRadio/releases).
 2. Close the game and put `VIceTubeRadio.asi` and `VIceTubeRadio.exe` in your port's `mods` folder.
-3. Start the game, get in a car and pick **YouTube Music** on the wheel. Keep the wheel held and the panel opens.
-4. **Sign in with your phone:** point its camera at the QR code in the panel and approve. You can let the wheel go once it is read. The panel also offers to go on without an account, or to sign in with the keyboard.
+3. Start the game, get in a car and pick **YouTube Music** on the wheel. The panel opens under the radios.
+4. **Sign in with your phone:** point its camera at the QR code in the panel and approve. You can close the panel once it is read. The panel also offers to go on without an account, or to sign in with the keyboard.
 
 The app never sees your password; the sign-in stays in its own browser profile on your PC.
 
@@ -51,18 +52,22 @@ The remote is off until you press that button. It answers only devices on your l
 
 ## Controls
 
-**With the radio wheel held** (d-pad left) on the station, in a car:
+Open the radio wheel (hold d-pad left) in a car and pick the station. Then **let go: the wheel stays open**, in slow motion, and the controller is the panel's until you close it with **B**:
 
 | Xbox | PlayStation | |
 |---|---|---|
-| **LT** / **RT** | **L2** / **R2** | move; hold to go on |
-| **X** | **Square** | choose: opens a playlist or an album, or plays the song |
-| **Y** | **Triangle** | next tab, or back out of a playlist |
-| hold **X** + **LT** / **RT** | hold **Square** + **L2** / **R2** | previous or next song |
-| hold **Y** + **LT** / **RT** | hold **Triangle** + **L2** / **R2** | volume |
-| **B** | **Circle** | next song |
+| d-pad, right stick | d-pad | move |
+| **A** | **Cross** | choose: opens a playlist, an album or an artist, or plays the song |
+| **B** | **Circle** | back; from a tab, closes the panel and the wheel |
+| **LB** / **RB** | **L1** / **R1** | change tab |
+| **X** | **Square** | play or pause; on the search keys, delete |
+| **Y** | **Triangle** | search; on the search keys, space |
+| hold **X** + left / right | hold **Square** + left / right | previous or next song |
+| hold **Y** + up / down | hold **Triangle** + up / down | volume |
 
-The game sees these buttons too: a trigger still brakes or accelerates.
+The triggers and the left stick still drive the car. The game does not see the other buttons meanwhile.
+
+If `VIceTubeRadio.log` says that the wheel has to be held by hand, or with `hold_wheel = false`, keep d-pad left held: **LT** / **RT** move, **X** chooses, **Y** changes tab, and **X** or **Y** held with a trigger changes the song or the volume.
 
 **With the keyboard:** `Ctrl+Shift+Y` opens and closes the panel (`hotkey` in `%LOCALAPPDATA%\VIceTubeRadio\settings.ini`). It has the keyboard then: arrows, `Enter`, `Esc`, `F1` and `F2` for the tabs, `/` to search. The game goes on running.
 
@@ -85,6 +90,7 @@ A `VIceTubeRadio.toml` next to the `.asi`, one setting per line. All are optiona
 | `pause_on_start` | `true` | pause music that was already playing when the game loads |
 | `continuous_playback` | `false` | go on unheard while you are on another station |
 | `world_radios` | `false` | other cars' and shops' radios play it too |
+| `hold_wheel` | `true` | the wheel stays open for the panel when you let go of the d-pad |
 | `controller_skip` | `true` | the controller buttons above, and the panel with the wheel |
 | `auto_update` | `on` | `ask` or `off`; updates the `.asi` from this repository's releases |
 | `auto_update_rc` | `off` | also take test versions |
@@ -93,7 +99,7 @@ For your own station icon: `VIceTubeRadio.exe icon picture.png icon_rgba.bin`, a
 
 ## Good to know
 
-- **How the QR code works:** it is the sign-in of YouTube for televisions, and the music then plays from that page, hidden. It is not made for apps like this one, so a change at YouTube can stop it; signing in with the keyboard uses YouTube Music's site instead. To sign out, open **Settings** in the panel, or remove the device in your Google account.
+- **How the QR code works:** it is the sign-in of YouTube for televisions, and the music then plays from that page, hidden. It is not made for apps like this one, so a change at YouTube can stop it; signing in with the keyboard uses YouTube Music's site instead. To sign out or change account, open **Settings** in the panel. You can also remove the device in your Google account.
 - **Ads play on the station** without YouTube Premium.
 - Keep YouTube Music's own volume at 100% and use the radio's.
 - While the station plays, the app is turned down in Windows' volume mixer, so you hear it only through the game. It goes back up when you tune away or close the game. After a crash, the next game start puts it back.
@@ -127,6 +133,7 @@ Rename `target\release\vice_tube_radio.dll` to `VIceTubeRadio.asi`. `asi/` is th
 MIT, see [`LICENSE`](LICENSE).
 
 - **[GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio)** by c4k3ss (MIT): the station, the audio in the game, the wheel, the dance and the updates are its work, adapted here.
+- **Bogdy Menu** (MIT, ByBogdy and the Kerosene contributors): where every port hands the game its controller input.
 - **[VI-Patch](https://github.com/ZiZc3/VI-Patch)**: the custom radio's wave player method, by way of the project above.
 
 No game files or game code are included.

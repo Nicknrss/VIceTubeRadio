@@ -49,6 +49,33 @@
     send(to, { n, songs: songs.slice(0, 20) });
   };
 
+  // the panel's search: songs first, then what else YouTube Music has by that name
+  const ask = async (path, body) => {
+    const r = await fetch(`/youtubei/v1/${path}?prettyPrint=false`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT'), ...body }) });
+    if (!r.ok) throw r.status;
+    return r.json();
+  };
+  const all = (o, k, out = []) => { if (o && typeof o === 'object') for (const [n, v] of Object.entries(o)) { if (n === k) out.push(v); else all(v, k, out); } return out; };
+  const say = t => (t?.runs || []).map(r => r.text).join('');
+  const KINDS = { songs: ['EgWKAQIIAWoKEAkQBRAKEAMQBA==', 20], videos: ['EgWKAQIQAWoKEAkQChAFEAMQBA==', 8], artists: ['EgWKAQIgAWoKEAkQChAFEAMQBA==', 4], albums: ['EgWKAQIYAWoKEAkQChAFEAMQBA==', 6], playlists: ['EgeKAQQoAEABagoQAxAEEAoQCRAF', 6] };
+  const hit = i => {
+    const col = k => say(i.flexColumns?.[k]?.musicResponsiveListItemFlexColumnRenderer?.text), b = i.navigationEndpoint?.browseEndpoint?.browseId || '', id = i.playlistItemData?.videoId || '';
+    return { title: col(0), by: col(1), art: i.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.at(-1)?.url || '', id, browse: id ? '' : /^(MPRE|VL|UC)/.test(b) ? b : '' };
+  };
+  const find = async (n, query) => {
+    const got = await Promise.all(Object.entries(KINDS).map(async ([kind, [params, most]]) => {
+      const r = await ask('search', { query, params }).catch(() => null);
+      return r && [kind, all(r, 'musicResponsiveListItemRenderer').map(hit).filter(h => h.title && (h.id || h.browse)).slice(0, most)];
+    }));
+    if (got.every(g => !g)) return; // the panel asks again
+    const seen = new Set(); // a song's own video comes under both
+    const groups = got.filter(Boolean).map(([kind, items]) => [kind, items.filter(i => !seen.has(i.id || i.browse) && seen.add(i.id || i.browse))]);
+    send('panel_found', { n, groups: groups.filter(g => g[1].length) });
+  };
+  const suggest = async q => {
+    try { send('suggested', { q, words: all(await ask('music/get_search_suggestions', { input: q }), 'searchSuggestionRenderer').map(s => say(s.suggestion)).filter(Boolean).slice(0, 5) }); } catch { }
+  };
+
   // the console screen's shelves (panel.html): what a card shows, and what plays when it is chosen
   const browse = async (n, what) => {
     const shelves = [];
@@ -77,7 +104,8 @@
         if (items.length) shelves.push({ title, items });
       };
       if (id === what) {
-        const h = find(r.contents, 'musicResponsiveHeaderRenderer'), s = find(r.contents, 'musicPlaylistShelfRenderer') || find(r.contents, 'musicShelfRenderer');
+        const a = r.header?.musicImmersiveHeaderRenderer || r.header?.musicVisualHeaderRenderer; // an artist: their top songs
+        const h = a ? { title: a.title, thumbnail: a.thumbnail || a.foregroundThumbnail } : find(r.contents, 'musicResponsiveHeaderRenderer'), s = find(r.contents, 'musicPlaylistShelfRenderer') || find(r.contents, 'musicShelfRenderer');
         const songs = (s?.contents || []).map(c => c.musicResponsiveListItemRenderer).filter(i => i?.playlistItemData?.videoId).map(i => {
           const col = k => words(i.flexColumns?.[k]?.musicResponsiveListItemFlexColumnRenderer?.text);
           return { title: col(0), by: col(1) || words(h?.straplineTextOne), art: art(i.thumbnail), length: words(i.fixedColumns?.[0]?.musicResponsiveListItemFixedColumnRenderer?.text),
@@ -134,7 +162,7 @@
   setInterval(addButton, 1000);
 
   window.__vtr = {
-    search, phone, browse,
+    search, find, suggest, phone, browse,
     play() {
       const v = document.querySelector('video');
       if (v?.currentSrc) { player()?.playVideo ? player().playVideo() : v.play(); return; }

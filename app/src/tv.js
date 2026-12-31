@@ -126,11 +126,5 @@
     next() { skip('MediaTrackNext', 176); },
     previous() { skip('MediaTrackPrevious', 177); },
     volume(v) { volume = v; player()?.setVolume?.(v); },
-    // forgets the account on this PC
-    async leave() {
-      localStorage.clear(); sessionStorage.clear();
-      for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name);
-      location.replace('https://www.youtube.com/tv');
-    },
   };
 })();

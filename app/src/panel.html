@@ -50,6 +50,9 @@ input{width:100%;font:inherit;color:inherit;background:#18181c;border:.12em soli
 input.at{border-color:var(--red);background:#18181c}input::placeholder{color:#a5a5ad}
 .keys{display:grid;grid-template-columns:repeat(10,1fr);gap:.25em}
 .key{height:2.2em;border-radius:.35em;background:var(--chip);text-align:center}
+.word{display:block;width:100%;padding:.28em .6em;border-radius:.35em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+#words h2,#found h2{margin:.5em 0 .2em;font-size:.95em;color:var(--soft)}#found h2:first-child{margin-top:0}
+.line .round{border-radius:50%}
 .key.w3{grid-column:span 3}.key.w4{grid-column:span 4}
 .scan{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.8em;align-items:center;height:100%;padding:0 1em}
 .scan .qr{height:52vh;width:52vh;border-radius:.6em;background:var(--chip) center/cover;display:grid;place-items:center;color:var(--soft);font-weight:400}
@@ -68,12 +71,14 @@ kbd.x{background:#2f7de1;color:#fff;border-radius:1em}kbd.y{background:#f2c811;b
 <script>
 const pt = navigator.language.startsWith('pt'), $ = id => document.getElementById(id);
 const T = pt ? { home: 'Início', playlists: 'Playlists', albums: 'Álbuns', search: 'Buscar', more: 'Ajustes', type: 'Música ou artista', space: 'Espaço', erase: 'Apagar', clear: 'Limpar',
-    wait: 'Carregando…', none: 'Nada encontrado.', empty: 'Nada por aqui ainda.', fail: 'O YouTube Music não respondeu.', again: 'Tentar de novo', login: 'Entre na sua conta do YouTube para ver o que é seu.', enter: 'Entrar', scan: 'Entre com o telefone', scanNote: 'Aponte a câmera para o código e aprove no telefone. Depois de ler, pode fechar o painel: o login termina sozinho.', orType: 'Ou acesse yt.be/activate e digite', making: 'Gerando o código…', guest: 'Usar sem conta', keyboard: 'Entrar com teclado', leave: 'Sair',
+    wait: 'Carregando…', none: 'Nada encontrado.', empty: 'Nada por aqui ainda.', fail: 'O YouTube Music não respondeu.', again: 'Tentar de novo', login: 'Entre na sua conta do YouTube para ver o que é seu.', enter: 'Entrar', scan: 'Entre com o telefone', scanNote: 'Aponte a câmera para o código e aprove no telefone. Depois de ler, pode fechar o painel: o login termina sozinho.', orType: 'Ou acesse yt.be/activate e digite', making: 'Gerando o código…', guest: 'Usar sem conta', keyboard: 'Entrar com teclado', leave: 'Sair da conta', leaveNote: 'Continua sem conta. As playlists só voltam com um novo login.', change: 'Trocar de conta', changeNote: 'Sai desta e mostra o QR code para entrar com outra.', go: 'Trocar', out: 'Sair', sure: 'Confirmar?', leaving: 'Saindo…',
+    recent: 'Buscas recentes', ideas: 'Sugestões', songs: 'Músicas', videos: 'Vídeos', artists: 'Artistas',
     ad: 'Anúncio', nothing: 'Escolha uma música', playAll: 'Tocar', back: 'Voltar', move: 'Mover', pick: 'Escolher', hold: 'Segure', track: 'Faixa', volume: 'Volume', close: 'Fechar', tabs: 'Trocar aba', pause: 'Tocar ou pausar',
     openSearch: 'Abrir a busca', searchNote: 'Para digitar, o painel fica aberto sem segurar a roda. O jogo continua rodando.',
     account: 'Conta do YouTube', accountNote: 'Suas playlists, seus álbuns e recomendações.', on: 'Conectada', phone: 'Controlar pelo telefone', phoneNote: 'Mostra um código para a câmera do telefone.', show: 'Mostrar', site: 'YouTube Music completo', siteNote: 'O site inteiro, com mouse e teclado.', open: 'Abrir' }
   : { home: 'Home', playlists: 'Playlists', albums: 'Albums', search: 'Search', more: 'Settings', type: 'Song or artist', space: 'Space', erase: 'Delete', clear: 'Clear',
-    wait: 'Loading…', none: 'Nothing found.', empty: 'Nothing here yet.', fail: 'YouTube Music did not answer.', again: 'Try again', login: 'Sign in to YouTube to see what is yours.', enter: 'Sign in', scan: 'Sign in with your phone', scanNote: 'Point your camera at the code and approve on the phone. Once it is read you can close the panel: the sign-in finishes by itself.', orType: 'Or go to yt.be/activate and enter', making: 'Getting the code…', guest: 'Use without an account', keyboard: 'Sign in with a keyboard', leave: 'Sign out',
+    wait: 'Loading…', none: 'Nothing found.', empty: 'Nothing here yet.', fail: 'YouTube Music did not answer.', again: 'Try again', login: 'Sign in to YouTube to see what is yours.', enter: 'Sign in', scan: 'Sign in with your phone', scanNote: 'Point your camera at the code and approve on the phone. Once it is read you can close the panel: the sign-in finishes by itself.', orType: 'Or go to yt.be/activate and enter', making: 'Getting the code…', guest: 'Use without an account', keyboard: 'Sign in with a keyboard', leave: 'Sign out', leaveNote: 'Goes on without an account. Your playlists come back when you sign in again.', change: 'Change account', changeNote: 'Signs out and shows the QR code for another one.', go: 'Change', out: 'Sign out', sure: 'Confirm?', leaving: 'Signing out…',
+    recent: 'Recent searches', ideas: 'Suggestions', songs: 'Songs', videos: 'Videos', artists: 'Artists',
     ad: 'Ad', nothing: 'Choose a song', playAll: 'Play', back: 'Back', move: 'Move', pick: 'Select', hold: 'Hold', track: 'Track', volume: 'Volume', close: 'Close', tabs: 'Change tab', pause: 'Play or pause',
     openSearch: 'Open search', searchNote: 'To type, the panel stays open without holding the wheel. The game goes on running.',
     account: 'YouTube account', accountNote: 'Your playlists, albums and recommendations.', on: 'Connected', phone: 'Control from your phone', phoneNote: 'Shows a code for the phone\'s camera.', show: 'Show', site: 'Full YouTube Music', siteNote: 'The whole site, with mouse and keyboard.', open: 'Open' };
@@ -87,7 +92,7 @@ const text = (title, by) => { const d = make('div'); d.style.minWidth = 0; d.app
 
 // wheel: open while the game's radio wheel is held, moved by the mod (asi/src/pad.rs), without the keyboard focus.
 // Otherwise it was opened with the shortcut and has the focus: keys, mouse and the whole controller.
-let tab = 'home', number = 0, data = {}, inside = null, signedIn = false, query = '', wheel = false, sony = false, volume = 100, volumeAt = 0;
+let tab = 'home', number = 0, data = {}, inside = null, signedIn = false, query = '', wheel = false, keep = false, sony = false, volume = 100, volumeAt = 0;
 const TABS = ['home', 'playlists', 'albums', 'search', 'more'];
 
 // ---- what the controller is on
@@ -95,6 +100,7 @@ let at = null;
 function point(e, near) {
   if (!e) return;
   at?.classList.remove('at'); at = e; e.classList.add('at');
+  if (tab === 'search') help();
   if (!wheel && document.activeElement !== e) e.focus({ preventScroll: true });
   const box = e.closest('main') && (e.closest('#found') || $('main')); if (!box || near) return;
   const b = box.getBoundingClientRect(), r = e.getBoundingClientRect(), first = e === things()[0];
@@ -170,27 +176,47 @@ function songs(d) {
   head.append(picture(d.art || inside.art), words, button('play', T.playAll, () => play({ list: d.list || d.songs[0]?.list, video: d.songs[0]?.video })));
   $('main').replaceChildren(head, ...d.songs.map(s => line({ ...s, art: s.art || d.art || inside.art }))); $('main').scrollTop = 0; settle();
 }
-const line = s => { const b = button('line', '', () => play(s)); b.append(picture(s.art), text(s.title, s.by), make('span', 'end', s.length)); return b; };
+const line = s => { const b = button('line', '', () => { if (tab === 'search' && !inside) remember(); choose(s); }); b.append(picture(s.art), text(s.title, s.by), make('span', 'end', s.length)); return b; };
 
 function drawMore() {
   const row = (title, note, state, act) => { const b = button('line set', '', act); b.append(text(title, note), make('span', 'end', state)); return b; };
-  const account = login.tv ? row(T.account, T.on, T.leave, () => send('leave')) : signedIn ? row(T.account, T.accountNote, T.on, () => send('site')) : row(T.account, T.accountNote, T.enter, () => { send('code'); go('home'); });
-  $('main').replaceChildren(account, row(T.phone, T.phoneNote, T.show, () => send('phone')), ...(login.tv ? [] : [row(T.site, T.siteNote, T.open, () => send('site'))]));
+  // twice: it cannot be undone from here
+  const twice = (title, note, state, change) => { const b = row(title, note, state, () => {
+    if (b.dataset.sure) { say(T.leaving); send('leave', { switch: change }); tab = 'home'; tabs(); } else { b.dataset.sure = 1; b.lastChild.textContent = T.sure; }
+  }); return b; };
+  const account = signedIn ? [twice(T.change, T.changeNote, T.go, true), twice(T.leave, T.leaveNote, T.out, false)]
+    : [row(T.account, T.accountNote, T.enter, () => { send('code'); go('home'); })];
+  $('main').replaceChildren(...account, row(T.phone, T.phoneNote, T.show, () => send('phone')), ...(login.tv ? [] : [row(T.site, T.siteNote, T.open, () => send('site'))]));
   settle();
 }
 
 let timer = 0, asked = '';
 function drawSearch() {
-  if (wheel) { say(T.searchNote, T.openSearch, () => send('focus')); return; }
+  if (wheel && !keep) { say(T.searchNote, T.openSearch, () => send('focus')); return; }
   const box = make('div', 'search'), left = make('div'), right = make('div'); right.id = 'found';
   const input = make('input'); input.id = 'q'; input.placeholder = T.type; input.value = query; input.setAttribute('aria-label', T.type); input.autocomplete = 'off'; input.spellcheck = false;
-  const changed = () => { query = input.value; clearTimeout(timer); timer = setTimeout(ask, 500); };
+  const changed = () => { query = input.value; clearTimeout(timer); timer = setTimeout(ask, 350); if (query.trim()) send('suggest', { q: query.trim() }); else { words = []; ideas(); } };
   input.oninput = changed;
   const keys = make('div', 'keys'), type = f => () => { input.value = f(input.value); changed(); };
   keys.append(...'1234567890qwertyuiopasdfghjklçzxcvbnm-\'&'.split('').map(c => button('key', c, type(v => v + c))),
     button('key w4', T.space, type(v => v + ' ')), button('key w3', T.erase, type(v => [...v].slice(0, -1).join(''))), button('key w3', T.clear, type(() => '')));
-  left.append(input, keys); box.append(left, right); $('main').replaceChildren(box); $('main').scrollTop = 0;
-  if (data.search) results(); point(keys.children[10]);
+  const under = make('div'); under.id = 'words';
+  left.append(input, keys, under); box.append(left, right); $('main').replaceChildren(box); $('main').scrollTop = 0;
+  if (data.search) results(); ideas(); point(keys.children[10]);
+}
+// under the keys: what YouTube Music suggests for the letters so far, or what was looked for before
+let words = [], old = [];
+function ideas() {
+  const box = $('words'); if (!box) return;
+  const list = query.trim() ? words : old, on = box.contains(at);
+  box.replaceChildren(...(list.length ? [make('h2', '', query.trim() ? T.ideas : T.recent)] : []), ...list.map(w => button('word', w, () => {
+    query = $('q').value = w; clearTimeout(timer); ask(); send('suggest', { q: w });
+  })));
+  if (on) point(box.querySelector('button') || $('q'));
+}
+function remember() {
+  const q = query.trim(); if (!q) return;
+  old = [q, ...old.filter(o => o.toLowerCase() !== q.toLowerCase())].slice(0, 5); send('searches', old);
 }
 function ask() {
   const q = query.trim(); if (!q) { data.search = null; $('found')?.replaceChildren(); asked = ''; return; }
@@ -198,7 +224,16 @@ function ask() {
   asked = q; request('search', { q }, () => { asked = ''; $('found')?.replaceChildren(make('p', 'note', T.fail)); });
   if (!data.search?.length) $('found')?.replaceChildren(make('p', 'note', T.wait));
 }
-function results() { if (!$('found')) return; $('found').replaceChildren(...(data.search.length ? data.search.map(line) : [make('p', 'note', T.none)])); $('found').scrollTop = 0; }
+function results() {
+  if (!$('found')) return;
+  const rows = data.search.flatMap(([kind, items]) => [make('h2', '', T[kind]), ...items.map(i => { const b = line(i); if (kind === 'artists') b.firstChild.className = 'round'; return b; })]);
+  const on = $('found').contains(at);
+  $('found').replaceChildren(...(rows.length ? rows : [make('p', 'note', T.none)])); $('found').scrollTop = 0;
+  if (on) point($('found').querySelector('button') || $('q'));
+}
+// with the controller on the keys: X deletes, Y is the space
+const typing = () => tab === 'search' && !inside && !!at && (at.id === 'q' || at.classList.contains('key'));
+const key = (n) => document.querySelectorAll('.key.w4,.key.w3')[n]?.click();
 
 // ---- moving. With the triggers: one after another. With arrows, d-pad and sticks: the nearest thing in that direction
 function along(d) { const t = things(), i = t.indexOf(at); point(t[i < 0 ? 0 : Math.max(0, Math.min(t.length - 1, i + d))]); }
@@ -216,6 +251,7 @@ function move(x, y) {
     if (x && off > 0 && !$('found')) continue;
     if (x && !!e.closest('nav') !== !!at.closest('nav')) continue;
     const middle = x ? Math.abs((b.top + b.bottom - a.top - a.bottom) / 2) : Math.abs((b.left + b.right - a.left - a.right) / 2);
+    // sideways into another column: the one beside, not one far below
     const s = lift + Math.max(0, gap) * 2 + off * 4 + middle * .2;
     if (s < score) { score = s; best = e; }
   }
@@ -226,7 +262,7 @@ const act = {
   up: () => move(0, -1), down: () => move(0, 1), left: () => move(-1, 0), right: () => move(1, 0),
   before: () => along(-1), after: () => along(1), ok: () => { if (at?.id === 'q') move(0, 1); else at?.click(); },
   tab: () => inside ? leave() : step(1), // Y on the wheel
-  back: () => inside ? leave() : send('close'), toggle: () => send('do', 'toggle'), search: () => go('search'),
+  back: () => inside ? leave() : send('close'), toggle: () => typing() && (keep || pad) ? key(1) : send('do', 'toggle'), search: () => typing() && (keep || pad) ? key(0) : go('search'),
   lb: () => step(-1), rb: () => step(1), previous: () => send('do', 'previous'), next: () => send('do', 'next'),
   quieter: () => louder(-5), louder: () => louder(5),
 };
@@ -279,9 +315,11 @@ function help(words) {
   const k = (t, c) => make('kbd', c, t), group = (...e) => { const s = make('span'); s.append(...e); return s; };
   const lt = sony ? 'L2' : 'LT', rt = sony ? 'R2' : 'RT', x = () => sony ? k('□', 'x') : k('X', 'x'), y = () => sony ? k('△', 'y') : k('Y', 'y'), hold = () => make('i', '', T.hold);
   const next = inside ? T.back : T[TABS[(TABS.indexOf(tab) + 1) % TABS.length]];
+  const x2 = typing() ? T.erase : T.pause, y2 = typing() ? T.space : T.search;
   $('help').replaceChildren(...(typeof words === 'string' ? [group(words)]
+    : keep && wheel ? [group(k(sony ? '✕' : 'A'), T.pick), group(k(sony ? '○' : 'B'), inside ? T.back : T.close), group(x(), x2), group(y(), y2), group(k(sony ? 'L1' : 'LB'), k(sony ? 'R1' : 'RB'), T.tabs), group(hold(), x(), k('←'), k('→'), T.track), group(hold(), y(), k('↑'), k('↓'), T.volume)]
     : wheel ? [group(k(lt), k(rt), T.move), group(x(), T.pick), group(y(), next), group(hold(), x(), k(lt), k(rt), T.track), group(hold(), y(), k(lt), k(rt), T.volume)]
-    : pad ? [group(k(sony ? '✕' : 'A'), T.pick), group(k(sony ? '○' : 'B'), inside ? T.back : T.close), group(x(), T.pause), group(y(), T.search), group(k(sony ? 'L1' : 'LB'), k(sony ? 'R1' : 'RB'), T.tabs), group(k(lt), k(rt), T.track)]
+    : pad ? [group(k(sony ? '✕' : 'A'), T.pick), group(k(sony ? '○' : 'B'), inside ? T.back : T.close), group(x(), x2), group(y(), y2), group(k(sony ? 'L1' : 'LB'), k(sony ? 'R1' : 'RB'), T.tabs), group(k(lt), k(rt), T.track)]
     : [group(k('↑'), k('↓'), k('←'), k('→'), T.move), group(k('Enter'), T.pick), group(k('Esc'), inside ? T.back : T.close), group(k('F1'), k('F2'), T.tabs), group(k('/'), T.search)]));
 }
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -289,7 +327,7 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 window.__panel = {
   opened(d) {
     const typed = wheel && !d.wheel && tab === 'search';
-    wheel = d.wheel; sony = d.wheel ? d.sony : sony; opening = true; held.clear(); was = {}; help();
+    wheel = d.wheel; keep = !!d.keep; pad = ''; sony = d.wheel ? d.sony : sony; opening = true; held.clear(); was = {}; help();
     if (login.needed && tab !== 'more') drawLogin(); else if (tab === 'search' || typed) drawSearch(); else if (!inside && tab !== 'more' && !data[tab]) load(tab); else if (at?.isConnected) point(at); else settle();
   },
   act(k) { act[k]?.(); },
@@ -314,7 +352,9 @@ window.__panel = {
     if (d.shelves.length) data[d.what] = d.shelves;
     if (tab === d.what && !inside) d.shelves.length ? draw(tab) : say(T.empty);
   },
-  found(d) { if (!answered(d)) return; data.search = d.songs.map(s => ({ title: s.title, by: s.by, art: s.art, video: s.id, list: 'RDAMVM' + s.id })); results(); },
+  found(d) { if (!answered(d)) return; data.search = d.groups.map(([kind, items]) => [kind, items.map(s => ({ title: s.title, by: s.by, art: s.art, browse: s.browse, video: s.id, list: s.id ? 'RDAMVM' + s.id : '' }))]); results(); },
+  suggested(d) { if (d.q !== query.trim()) return; words = d.words; ideas(); },
+  searches(d) { if (Array.isArray(d)) old = d.filter(w => typeof w === 'string').slice(0, 5); ideas(); },
 };
 tabs(); send('ready');
 </script>

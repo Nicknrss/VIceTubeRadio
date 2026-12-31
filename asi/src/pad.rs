@@ -3,8 +3,10 @@
 //! through XInput (as larp reads it), or, for those two, which are not XInput devices and which vodka reads over HID, from their HID
 //! reports (hidpad.rs). link.rs acts on a press only while the game plays our station. `controller_skip = false` in
 //! VIceTubeRadio.toml turns it off. While the wheel is open on our station in a car and VIceTubeRadio.exe runs, its panel
-//! is open under the radios (struct Wheel): LT and RT move in it, X chooses (so it no longer goes back a song), Y goes to
-//! the next tab, X held with LT or RT changes the song, Y held with them the volume. The game sees the buttons too (with the wheel open X and B do nothing there).
+//! is open under the radios (struct Wheel). Let go of the d-pad and hold.rs keeps the wheel open for the game: the d-pad
+//! or the right stick then move in the panel, A chooses, B goes back and closes, and the triggers and the left stick go on
+//! driving. Where hold.rs cannot (`hold_wheel = false`, or no way in), the wheel is held by hand as before: LT and RT
+//! move, X chooses, Y goes to the next tab, X held with LT or RT changes the song, Y held with them the volume.
 
 use crate::log;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,7 +20,14 @@ use windows_sys::Win32::System::Threading::WaitForSingleObject;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 // XINPUT_GAMEPAD wButtons (hidpad.rs reports a DualSense or DualShock 4 in the same layout)
+pub(crate) const UP: u16 = 0x0001;
+pub(crate) const DOWN: u16 = 0x0002;
 pub(crate) const DPAD_LEFT: u16 = 0x0004;
+pub(crate) const RIGHT: u16 = 0x0008;
+pub(crate) const START: u16 = 0x0010;
+pub(crate) const LB: u16 = 0x0100;
+pub(crate) const RB: u16 = 0x0200;
+pub(crate) const A: u16 = 0x1000;
 pub(crate) const B: u16 = 0x2000;
 pub(crate) const X: u16 = 0x4000;
 pub(crate) const Y: u16 = 0x8000;
@@ -26,6 +35,7 @@ pub(crate) const Y: u16 = 0x8000;
 pub(crate) const LT: u16 = 0x0400;
 pub(crate) const RT: u16 = 0x0800;
 const TRIGGER: u8 = 80;
+const STICK: i32 = 18000;
 /// A press waits this long for link.rs (a busy tick can take a moment); older ones are dropped, never acted on late.
 const FRESH: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(10);
@@ -35,6 +45,8 @@ const SCAN: Duration = Duration::from_secs(2);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Skip { Next, Previous }
 
+/// `hold_wheel` in VIceTubeRadio.toml.
+pub static HOLD: AtomicBool = AtomicBool::new(true);
 static STOP: AtomicBool = AtomicBool::new(false);
 static THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static PRESSES: Mutex<Vec<(Instant, Skip)>> = Mutex::new(Vec::new());
@@ -132,6 +144,10 @@ fn note(last: u16, now: u16, front: bool) {
 const OPEN_AFTER: Duration = Duration::from_millis(180);
 const REPEAT_AFTER: Duration = Duration::from_millis(420);
 const REPEAT: Duration = Duration::from_millis(130);
+/// The app shows its panel within this, or it is taken as closed.
+const SHOWN: Duration = Duration::from_millis(1500);
+/// The game's radio is asked for four times a second, and changes for a moment while the wheel moves.
+const LOST: Duration = Duration::from_millis(700);
 
 /// What the controller does with the panel, from its readings. The words are the events of player::wheel.
 #[derive(Default)]
@@ -142,23 +158,80 @@ struct Wheel {
     /// X and Y: pressed since the panel opened, and whether a trigger was pulled with it (then letting go does nothing)
     x: Option<bool>,
     y: Option<bool>,
+    /// The wheel is held for the player (hold.rs): since when, and since when they have let go of the d-pad
+    kept: Option<Instant>,
+    free: bool,
+    panel_seen: bool,
+    spent: bool, // closed with the d-pad still down: it opens nothing until let go
+    lost: Option<Instant>, // the radio is on another station since
+    dirs: u16,             // the d-pad and the right stick, as of the last reading
+    dir: Option<(u16, Instant)>, // the one that is held, and when it repeats
     /// The trigger pulled since the panel opened (one held before it, the gas, is the game's), and when it repeats
     trigger: Option<(u16, Instant)>,
 }
 
+const DIRS: [(u16, &str); 4] = [(UP, "up"), (DOWN, "down"), (DPAD_LEFT, "left"), (RIGHT, "right")];
+
 impl Wheel {
+    /// The wheel held for the player. `stick`: the right stick, as d-pad bits; `front`: the game is in front;
+    /// `shown`: the app's panel is on the screen. Ends with "close", which is said once.
+    fn kept(&mut self, last: u16, now: u16, stick: u16, ours: bool, front: bool, shown: bool, t: Instant) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        let Some(since) = self.kept else { return out };
+        let (down, up) = (now & !last, last & !now);
+        let dirs = now & (UP | DOWN | DPAD_LEFT | RIGHT) | stick;
+        let pressed = dirs & !self.dirs;
+        self.dirs = dirs;
+        self.lost = if ours { None } else { self.lost.or(Some(t)) };
+        let lost = self.lost.is_some_and(|l| !self.free || t.duration_since(l) >= LOST);
+        if !front || lost || down & START != 0 || (!shown && t.duration_since(since) >= SHOWN) || (!shown && self.panel_seen) {
+            // held by hand still: nothing opens again until the d-pad is let go, unless the station changed
+            *self = Wheel { held: if lost && now & DPAD_LEFT != 0 { Some(t) } else { None }, spent: !lost && now & DPAD_LEFT != 0, ..Default::default() };
+            out.push("close");
+            return out;
+        }
+        self.panel_seen |= shown;
+        self.free |= now & DPAD_LEFT == 0;
+        if down & X != 0 { self.x = Some(false); }
+        if down & Y != 0 { self.y = Some(false); }
+        if self.free {
+            let new = DIRS.into_iter().find(|(b, _)| pressed & b != 0);
+            if let Some((b, _)) = new { self.dir = Some((b, t + REPEAT_AFTER)); }
+            if let Some((b, due)) = self.dir {
+                if dirs & b == 0 { self.dir = None; }
+                else if new.is_some() || t >= due {
+                    let side = b == DPAD_LEFT || b == RIGHT;
+                    if let (Some(used), true) = (&mut self.x, side) {
+                        if new.is_some() { out.push(if b == RIGHT { "next" } else { "previous" }); } // a song at a time
+                        *used = true;
+                    } else if let (Some(used), false) = (&mut self.y, side) {
+                        out.push(if b == UP { "louder" } else { "quieter" });
+                        *used = true;
+                    } else { out.extend(DIRS.into_iter().find(|d| d.0 == b).map(|d| d.1)); }
+                    if new.is_none() { self.dir = Some((b, t + REPEAT)); }
+                }
+            }
+        }
+        for (b, what) in [(A, "ok"), (B, "back"), (LB, "lb"), (RB, "rb")] { if down & b != 0 { out.push(what); } }
+        if up & X != 0 && self.x.take() == Some(false) { out.push("toggle"); }
+        if up & Y != 0 && self.y.take() == Some(false) { out.push("search"); }
+        out
+    }
+
     /// `ours`: the car radio is on our station and the game is in front.
     fn step(&mut self, last: u16, now: u16, ours: bool, t: Instant) -> Vec<&'static str> {
         let mut out = Vec::new();
         if now & DPAD_LEFT == 0 || !ours {
             if self.open { out.push("close"); }
-            let held = if now & DPAD_LEFT == 0 { None } else { self.held.or(Some(t)) };
-            *self = Wheel { held, ..Default::default() };
+            let left = now & DPAD_LEFT != 0;
+            let held = if left { self.held.or(Some(t)) } else { None };
+            *self = Wheel { held, spent: self.spent && left, ..Default::default() };
             return out;
         }
+        if last & DPAD_LEFT == 0 { self.spent = false; }
         let since = *self.held.get_or_insert(t);
         if !self.open {
-            if t.duration_since(since) >= OPEN_AFTER { self.open = true; out.push("open"); }
+            if !self.spent && t.duration_since(since) >= OPEN_AFTER { self.open = true; out.push("open"); }
             return out;
         }
         let (down, up) = (now & !last, last & !now);
@@ -187,12 +260,30 @@ impl Wheel {
 }
 
 /// One controller's new reading: the panel's while it is open, a skip otherwise.
-fn read(wheel: &mut Wheel, last: u16, now: u16, front: bool, sony: bool) {
-    for what in wheel.step(last, now, front && crate::link::BY_RADIO.load(Ordering::Relaxed), Instant::now()) {
-        let sent = crate::player::wheel(if what == "open" && sony { "open_sony" } else { what });
+fn read(wheel: &mut Wheel, last: u16, now: u16, stick: u16, front: bool, sony: bool) {
+    let (ours, t) = (crate::link::BY_RADIO.load(Ordering::Relaxed), Instant::now());
+    if wheel.kept.is_some() {
+        let said = wheel.kept(last, now, stick, ours, front, crate::player::panel_shown() == Some(true), t);
+        if wheel.kept.is_some() { crate::hold::ask(); } else { crate::hold::end(); log("pad: the radio wheel is let go"); }
+        for what in said { crate::player::wheel(what); }
+        return;
+    }
+    for what in wheel.step(last, now, front && ours, t) {
+        let keep = what == "open" && HOLD.load(Ordering::Relaxed) && crate::hold::ready() && crate::player::panel_shown().is_some();
+        let sent = crate::player::wheel(match (what, keep, sony) {
+            ("open", true, false) => "keep", ("open", true, true) => "keep_sony",
+            ("open", false, true) => "open_sony",
+            _ => what,
+        });
         if what == "open" {
-            log(if sent { "pad: panel opened with the radio wheel" } else { "pad: no panel: VIceTubeRadio.exe is not open (X and B skip)" });
+            log(if !sent { "pad: no panel: VIceTubeRadio.exe is not open (X and B skip)" }
+                else if keep { "pad: panel opened with the radio wheel, which stays open until B" } else { "pad: panel opened with the radio wheel" });
             wheel.panel = sent;
+            if sent && keep {
+                (wheel.kept, wheel.dirs) = (Some(t), now & (UP | DOWN | DPAD_LEFT | RIGHT) | stick);
+                crate::hold::ask();
+                return;
+            }
         }
     }
     note(last, if wheel.panel { now & !X } else { now }, front);
@@ -213,26 +304,32 @@ fn run() {
     let mut hid_last: Option<u16> = None; // None: the first reading is the baseline
     let mut hid_err = String::new();
     let mut next_scan = Instant::now();
+    let mut hold = crate::hold::Install::default();
     while !STOP.load(Ordering::SeqCst) {
         let scan = Instant::now() >= next_scan;
         if scan { next_scan = Instant::now() + SCAN; }
         let front = game_in_front();
+        if scan && HOLD.load(Ordering::Relaxed) { hold.step(crate::image_base()); }
         if let Some((_, get)) = xi {
             for i in 0..4 {
                 if !connected[i] && !scan { continue; }
                 let mut s = State::default();
                 let ok = unsafe { get(i as u32, &mut s) } == 0;
                 let now = if !ok { 0 } else { (s.buttons & !(LT | RT)) | if s.lt > TRIGGER { LT } else { 0 } | if s.rt > TRIGGER { RT } else { 0 } };
+                let stick = if !ok { 0 } else {
+                    let (x, y) = (s.rx as i32, s.ry as i32);
+                    if x.abs().max(y.abs()) < STICK { 0 } else if x.abs() > y.abs() { if x > 0 { RIGHT } else { DPAD_LEFT } } else if y > 0 { UP } else { DOWN }
+                };
                 if ok != connected[i] {
                     log(&format!("pad: controller {} {}", i + 1, if ok { "connected" } else { "gone" }));
                     connected[i] = ok;
                     // the first reading is the baseline: buttons already down then (held through a reconnect, or at
                     // start) are not new presses
                     last[i] = now;
-                    if !ok { read(&mut wheels[i], 0, 0, front, false); }
+                    if !ok { read(&mut wheels[i], 0, 0, 0, false, false); }
                     continue;
                 }
-                read(&mut wheels[i], last[i], now, front, false);
+                read(&mut wheels[i], last[i], now, stick, front, false);
                 last[i] = now;
             }
         }
@@ -250,16 +347,17 @@ fn run() {
                 match h.poll() {
                     // nothing new still counts: what is held goes on repeating, and opens the panel
                     Ok(new) => if let Some(now) = new.or(hid_last) {
-                        if let Some(prev) = hid_last { read(&mut hid_wheel, prev, now, front, true); }
+                        if let Some(prev) = hid_last { read(&mut hid_wheel, prev, now, 0, front, true); }
                         hid_last = Some(now);
                     },
-                    Err(()) => { log(&format!("pad: the {} is gone", h.name())); hid = None; read(&mut hid_wheel, 0, 0, front, true); }
+                    Err(()) => { log(&format!("pad: the {} is gone", h.name())); hid = None; read(&mut hid_wheel, 0, 0, 0, false, true); }
                 }
             }
         }
         std::thread::sleep(POLL);
     }
     if wheels.iter().chain([&hid_wheel]).any(|w| w.open) { crate::player::wheel("close"); }
+    crate::hold::remove(); // the game's own reading again, before the DLL can be unloaded
     drop(hid); // cancels its pending read and closes the device before the DLL can be unloaded
     if let Some((module, _)) = xi { unsafe { FreeLibrary(module); } }
 }
@@ -302,6 +400,51 @@ mod tests {
         assert_eq!(go(D, 1, true), "open");            // back on ours, still held
         assert_eq!(go(X, 1, true), "close");
         assert_eq!(go(0, 5, true), "");
+    }
+
+    #[test]
+    fn the_wheel_kept_for_the_player() {
+        const D: u16 = DPAD_LEFT;
+        let t0 = Instant::now();
+        let kept = || Wheel { open: true, held: Some(t0), kept: Some(t0), dirs: D, ..Default::default() };
+        let (mut w, mut last, mut ms) = (kept(), D, 0u64);
+        // `n` readings of 10 ms; the panel is on the screen from the third on
+        let go = |w: &mut Wheel, last: &mut u16, ms: &mut u64, now: u16, stick: u16, n: u32, ours: bool, front: bool| {
+            let mut out = Vec::new();
+            for _ in 0..n { *ms += 10; out.extend(w.kept(*last, now, stick, ours, front, *ms > 20, t0 + Duration::from_millis(*ms))); *last = now; }
+            out.join(" ")
+        };
+        macro_rules! go { ($now:expr, $n:expr) => { go(&mut w, &mut last, &mut ms, $now, 0, $n, true, true) }; }
+        assert_eq!(go!(D, 100), "");                     // still held by hand: not a move to the left
+        assert_eq!(go!(0, 100), "");                     // let go: nothing closes
+        assert_eq!(go!(D, 5), "left");
+        assert_eq!(go!(0, 2), "");
+        assert_eq!(go!(DOWN, 60), "down down down");     // held: goes on
+        assert_eq!(go!(A, 3), "ok");
+        assert_eq!(go!(LB, 3), "lb");
+        assert_eq!(go!(LT | RT, 50), "");                // driving
+        assert_eq!(go!(X, 3), "");
+        assert_eq!(go!(X | RIGHT, 100), "next");         // one song, however long
+        assert_eq!(go!(0, 2), "");
+        assert_eq!(go!(X, 3), ""); assert_eq!(go!(0, 1), "toggle");
+        assert_eq!(go!(Y, 1), ""); assert_eq!(go!(Y | UP, 2), "louder"); assert_eq!(go!(0, 1), "");
+        assert_eq!(go!(Y, 1), ""); assert_eq!(go!(0, 1), "search");
+        assert_eq!(go(&mut w, &mut last, &mut ms, 0, RIGHT, 3, true, true), "right"); // the right stick
+        assert_eq!(go(&mut w, &mut last, &mut ms, 0, 0, 30, false, true), "");        // the radio read wrong for a moment
+        assert_eq!(go!(B, 3), "back");                   // the app says when that closes the panel
+        assert_eq!(w.kept(last, 0, 0, true, true, false, t0 + Duration::from_millis(ms + 10)), ["close"]);
+        assert!(w.kept.is_none());
+        let t = |ms| t0 + Duration::from_millis(ms);
+        assert_eq!(kept().kept(0, 0, 0, true, false, true, t(10)), ["close"]);       // another window
+        assert_eq!(kept().kept(D, D, 0, false, true, true, t(10)), ["close"]);       // the stick went on to another station
+        assert_eq!(kept().kept(0, 0, 0, true, true, false, t(1600)), ["close"]);     // the app never answered
+        assert_eq!(kept().kept(0, START, 0, true, true, true, t(10)), ["close"]);
+        // closed with the d-pad still down: it does not open at once again
+        let mut w = kept();
+        w.kept(D, D | START, 0, true, true, true, t(10));
+        assert!((0..100).all(|i| w.step(D, D, true, t(20 + i * 10)).is_empty()));
+        w.step(D, 0, true, t(1100)); w.step(0, D, true, t(1200));
+        assert_eq!(w.step(D, D, true, t(1500)), ["open"]);
     }
 
     #[test]
