@@ -34,19 +34,21 @@ static HELD: AtomicBool = AtomicBool::new(false);
 static SWALLOW: AtomicU32 = AtomicU32::new(0);
 /// When the game last asked for the controller.
 static ASKED: AtomicU64 = AtomicU64::new(0);
+/// When the right stick was last off its centre.
+static STICK: AtomicU64 = AtomicU64::new(0);
+const MOVED: f32 = 0.35;
 static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 /// The stub's jump target; the stub is never freed (another mod may have kept its address).
 static TARGET: AtomicUsize = AtomicUsize::new(0);
 
 fn now() -> u64 { unsafe { GetTickCount64() } }
 
-/// What the game is told, from what the controller says.
+/// What the game is told, from what the controller says. The right stick is always the game's: it picks the station in
+/// the wheel (and turns the camera once the wheel is closed).
 fn told(mut p: Pad, asked: bool, held: &AtomicBool, swallow: &AtomicU32) -> Pad {
     if asked {
         if p.buttons & LEFT == 0 { held.store(true, Relaxed); }
         p.buttons = LEFT;
-        // still held by the player: the right stick goes on picking the station
-        if held.load(Relaxed) { (p.rx, p.ry) = (0.0, 0.0); }
     } else {
         let still = p.buttons & swallow.load(Relaxed);
         swallow.store(still, Relaxed);
@@ -61,6 +63,7 @@ unsafe extern "system" fn state(reading: *mut core::ffi::c_void, out: *mut Pad) 
     if ok && !out.is_null() {
         let t = now();
         ASKED.store(t, Relaxed);
+        if (*out).rx.abs().max((*out).ry.abs()) > MOVED { STICK.store(t, Relaxed); }
         *out = told(*out, t < UNTIL.load(Relaxed), &HELD, &SWALLOW);
     }
     ok
@@ -68,6 +71,9 @@ unsafe extern "system" fn state(reading: *mut core::ffi::c_void, out: *mut Pad) 
 
 /// The game asks for the controller through us: the wheel can be held.
 pub fn ready() -> bool { ORIGINAL.load(Acquire) != 0 && now().saturating_sub(ASKED.load(Relaxed)) < 1000 }
+
+/// The right stick is being moved, as the game reads it: any controller, also one XInput does not know.
+pub fn stick() -> bool { now().saturating_sub(STICK.load(Relaxed)) < 100 }
 
 /// The panel is open: hold the wheel for a moment more. Asked for again on every reading (pad.rs).
 pub fn ask() {
@@ -202,9 +208,9 @@ mod tests {
         let all = Pad { buttons: 0, lt: 0.2, rt: 1.0, lx: -0.5, ly: 0.1, rx: 0.9, ry: -0.9 };
         let tell = |b: u32, asked: bool| told(Pad { buttons: b, ..all }, asked, &held, &swallow);
         assert_eq!(tell(LEFT | 4, false), Pad { buttons: LEFT | 4, ..all }); // the panel closed: as it is
-        assert_eq!(tell(LEFT | 4, true), Pad { buttons: LEFT, ..all });      // held by hand: the stick picks the station
-        assert_eq!(tell(0, true), Pad { buttons: LEFT, rx: 0.0, ry: 0.0, ..all }); // let go: still held, never a gap
-        assert_eq!(tell(LEFT | 0x200, true), Pad { buttons: LEFT, rx: 0.0, ry: 0.0, ..all }); // moving in the panel
+        assert_eq!(tell(LEFT | 4, true), Pad { buttons: LEFT, ..all });      // held by hand
+        assert_eq!(tell(0, true), Pad { buttons: LEFT, ..all }); // let go: still held, never a gap, and the stick is the game's
+        assert_eq!(tell(LEFT | 0x200, true), Pad { buttons: LEFT, ..all }); // moving in the panel
         swallow.store(u32::MAX, Relaxed); // closed with B (8)
         assert_eq!(tell(8, false).buttons, 0);
         assert_eq!(tell(8 | 1, false).buttons, 1); // another button is the game's
@@ -244,7 +250,8 @@ mod tests {
             assert_eq!((call().buttons, call().rx), (8, 1.0));
             assert!(ready());
             ask();
-            assert_eq!((call().buttons, call().rx, call().rt), (LEFT, 0.0, 1.0));
+            assert_eq!((call().buttons, call().rx, call().rt), (LEFT, 1.0, 1.0));
+            assert!(stick());
             end();
             assert_eq!(call().buttons, 0); // B closed the panel: not for the game
             ask();

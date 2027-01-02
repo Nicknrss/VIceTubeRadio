@@ -169,6 +169,8 @@ impl App {
             Some("ready") => {
                 let old = self.settings.get("searches").and_then(|s| serde_json::from_str(s).ok()).unwrap_or(serde_json::Value::Null);
                 self.tell("searches", old);
+                if let Some(g) = self.settings.get("glass").and_then(|g| g.parse::<u8>().ok()) { self.tell("glass", serde_json::json!(g)); }
+                self.tell("guide", serde_json::json!(self.settings.get("guide").is_some()));
                 self.tell_state();
             }
             Some("close") => self.close_panel(),
@@ -178,6 +180,8 @@ impl App {
             Some("code") => { self.settings.set("login", "on"); self.start_tv(); self.tell_state(); }
             Some("guest") => { self.settings.set("login", "off"); self.tell_state(); }
             Some("leave") => self.leave(data["switch"] == true),
+            Some("glass") => if let Some(g) = data.as_u64() { self.settings.set("glass", &g.min(100).to_string()); },
+            Some("guide") => self.settings.set("guide", "seen"),
             Some("searches") => self.settings.set("searches", &data.to_string()),
             Some("phone") => { self.hide_panel(); self.show(); self.phone(); }
             Some("volume") => if let Some(v) = data.as_u64() { self.command(Cmd::Volume(v.min(100) as u8)); },
@@ -480,8 +484,10 @@ fn main() {
     // the panel: its page is this program's own, and goes nowhere else
     let to_panel = proxy.clone();
     let screen = WindowBuilder::new().with_focused(false).with_title("VIceTubeRadio").with_visible(false).with_decorations(false).with_transparent(true)
+        .with_undecorated_shadow(false) // its frame shows white behind the panel's rounded corners
         .with_always_on_top(true).with_resizable(false).with_skip_taskbar(true).with_window_icon(icon()).build(&events);
     let screen = match screen { Ok(w) => w, Err(e) => { log(&format!("panel: {e}")); return; } };
+    plain(screen.hwnd());
     let panel = WebViewBuilder::new_with_web_context(&mut context)
         .with_focused(false) // the game keeps the keyboard
         .with_html(include_str!("panel.html"))
@@ -579,6 +585,16 @@ fn place(r: &RECT) -> (i32, i32, i32, i32) {
     let width = w.min(h * 16 / 9) * 64 / 100;
     let height = (h * 69 / 100).min(width * 50 / 100);
     (r.left + (w - width) / 2, r.top + h * 28 / 100, width, height)
+}
+
+/// No border, corners or shadow of Windows 11's own around the panel: it draws its edge itself. Windows 10 has none of it.
+fn plain(hwnd: isize) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
+    let (corner, none) = (DWMWCP_DONOTROUND.0, DWMWA_COLOR_NONE);
+    unsafe {
+        let _ = DwmSetWindowAttribute(HWND(hwnd as *mut _), DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const corner).cast(), 4);
+        let _ = DwmSetWindowAttribute(HWND(hwnd as *mut _), DWMWA_BORDER_COLOR, (&raw const none).cast(), 4);
+    }
 }
 
 /// The monitor a window is on, in screen pixels.
