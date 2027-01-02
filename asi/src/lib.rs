@@ -10,6 +10,7 @@ use std::io::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows_sys::Win32::Foundation::{CloseHandle, FreeLibrary, GetLastError, BOOL, ERROR_ALREADY_EXISTS, HANDLE, HMODULE, HINSTANCE, TRUE};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleExW, GetModuleHandleW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS};
+use windows_sys::Win32::System::Memory::{VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_FREE};
 use windows_sys::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleFileNameExW, GetModuleInformation, MODULEINFO};
 use windows_sys::Win32::System::SystemServices::{DLL_PROCESS_ATTACH, DLL_PROCESS_DETACH};
 use windows_sys::Win32::System::Threading::{CreateMutexW, CreateThread, GetCurrentProcess};
@@ -194,7 +195,41 @@ unsafe fn scan_modules() -> Scan {
             None => {}
         }
     }
+    if let Some(found) = scan_mapped() { return found; }
     other
+}
+
+/// Where the game's own exe asks to be loaded; CNF puts it there.
+const PREFERRED_BASE: usize = 0x1_4000_0000;
+/// A runtime like CNF maps the game's code into its own process without the Windows loader, so no module list has it.
+/// Looks at each block of memory of 16 MB or more, by the same code bytes (reads only, each checked first).
+unsafe fn scan_mapped() -> Option<Scan> {
+    if let Some(found) = mapped_at(PREFERRED_BASE, MAPPED_SIZE) { return Some(found); }
+    let mut a = 0x1_0000usize;
+    let (mut alloc, mut end) = (0usize, 0usize);
+    loop {
+        let mut m: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
+        let more = VirtualQuery(a as *const _, &mut m, std::mem::size_of::<MEMORY_BASIC_INFORMATION>()) != 0;
+        let of = if more && m.State != MEM_FREE { m.AllocationBase as usize } else { 0 };
+        if of != alloc {
+            if alloc != 0 && end - alloc >= 0x100_0000 {
+                if let Some(found) = mapped_at(alloc, end - alloc) { return Some(found); }
+            }
+            alloc = of;
+        }
+        if !more { return None; }
+        let next = m.BaseAddress as usize + m.RegionSize;
+        if next <= a { return None; }
+        end = next;
+        a = next;
+    }
+}
+/// The size of build 1.0.2.1's image (ViceHook logs the same for CNF).
+const MAPPED_SIZE: usize = 0xB06_D000;
+unsafe fn mapped_at(base: usize, size: usize) -> Option<Scan> {
+    let sig = signature(base, size);
+    if !is_game(sig) { return None; }
+    Some(Scan::Game { base, size: size.min(MAPPED_SIZE), name: "mapped by the runtime".to_string(), sig })
 }
 
 /// One module, held by the caller: the game, a runtime image module with other code, or None.
@@ -479,6 +514,35 @@ mod live_signature {
             unsafe { FreeLibrary(h) };
         }
     }
+}
+
+/// A runtime that maps the game without the Windows loader (CNF): found by its code, and nothing else is taken for it.
+#[cfg(test)]
+mod mapped_tests {
+    use super::*;
+    use windows_sys::Win32::System::Memory::{VirtualAlloc, VirtualFree, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE};
+    #[test]
+    fn a_game_image_outside_the_module_list_is_found() { unsafe {
+        assert!(scan_mapped().is_none(), "no game in this process");
+        let base = VirtualAlloc(std::ptr::null(), MAPPED_SIZE, MEM_RESERVE, PAGE_READWRITE) as usize;
+        assert!(base != 0);
+        let put = |rva: usize, bytes: &[u8]| {
+            assert!(!VirtualAlloc((base + rva) as *const _, bytes.len(), MEM_COMMIT, PAGE_READWRITE).is_null());
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), (base + rva) as *mut u8, bytes.len());
+        };
+        put(silence::FN_CREATE_STREAM, &silence::PROLOGUE);
+        assert!(scan_mapped().is_none(), "one site is not enough");
+        put(songs::FN_TEXT_RESOLVE, &songs::PRO_RESOLVE);
+        for s in dance::SITES { put(s, &hook::rel32_call(base + s, base + dance::FN_STREAM_FOR)); }
+        for s in dance::DIRECT { put(s, &hook::rel32_call(base + s, base + dance::FN_STATION_STREAM)); }
+        for (s, p) in [(songs::FN_TITLE_KEY, songs::PRO_KEY.to_vec()), (songs::FN_ARTIST_KEY, songs::PRO_KEY.to_vec()),
+                       (songs::FN_TITLE_STREAM_KEY, songs::PRO_STREAM_KEY.to_vec()), (songs::FN_ARTIST_STREAM_KEY, songs::PRO_STREAM_KEY.to_vec())] { put(s, &p); }
+        match scan_modules() {
+            Scan::Game { base: b, size, .. } => assert_eq!((b, size), (base, MAPPED_SIZE)),
+            _ => panic!("not found"),
+        }
+        VirtualFree(base as *mut _, 0, MEM_RELEASE);
+    } }
 }
 
 #[cfg(test)]
