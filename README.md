@@ -82,9 +82,10 @@ Open the radio wheel (hold d-pad left) in a car and pick the station. Then **let
 | **Y** | **Triangle** | search; on the search keys, space |
 | hold **X** + left / right | hold **Square** + left / right | previous or next song |
 | hold **Y** + up / down | hold **Triangle** + up / down | volume |
-| right stick | right stick | the game's: picks another station on the wheel, or turns the radio off |
+| right stick | right stick | the game's: picks another station on the wheel |
+| hold d-pad left + **A** | hold d-pad left + **Cross** | the game's: turns the radio on or off |
 
-Move the right stick to another station and the panel closes. The wheel stays for you to go on choosing, and closes when the stick rests for a moment, or with **A** or **B**. Back on YouTube Music, the panel opens again.
+Move the right stick to another station and the panel closes. The wheel stays for you to go on choosing, with **A**, **LB** and **RB** as in the game, and closes when the stick rests for a moment, or with **B**. Back on YouTube Music, the panel opens again.
 
 The triggers and the left stick still drive the car. The game does not see the other buttons meanwhile.
 

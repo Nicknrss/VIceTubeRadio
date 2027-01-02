@@ -12,8 +12,10 @@
 //! The texture is made with the title's creation thunk (larp's `tex_create_thunk(owner, desc, 1, 2, placement, bind, 0,
 //! clear, 0, 0)`), placed over a buffer of ours holding 256x256 RGBA8 pixels in row-major layout (bind bit 5 -> D3D
 //! layout word 1 = linear, which larp uploads without detiling). The open wheel can retain that texture/view, so they
-//! stay stable; covers change the view's descriptor pointer (+0x18), never the descriptor records or resources a
-//! submitted draw might still use. Function addresses are this build's.
+//! are never freed. A cover goes up in two ways. Our slot names the cover's own texture, which the wheel takes when it
+//! makes its rows, as for any icon of the game's (CNF draws only what the slot names). And the views of the textures the
+//! slot named before get the cover's descriptor pointer (+0x18), for a wheel that is open and holds one of them; the
+//! descriptor records and resources a submitted draw might still use are never changed. Function addresses are this build's.
 use crate::game::*;
 use crate::{hook, log, probe};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,13 +49,17 @@ const LOADED_SITES: [usize; 3] = [0x13b88dc, 0x22cad08, 0x15be7a6];
 pub const OWN_KEY: u64 = 0xf878_d05e_3192_c97e;
 pub const W: usize = 256; pub const H: usize = 256; pub const PIXELS: usize = W * H * 4;
 
-/// Desired content: the base the music app texture or a cover. The slot itself always holds ICON_TEX.
+/// Desired content: the base the music app texture or a cover. The slot holds it after the next keep() (SHOWN).
 pub static TEX: AtomicUsize = AtomicUsize::new(0);
 pub static ICON_TEX: AtomicUsize = AtomicUsize::new(0);
 // Original descriptor record of the stable view, restored when a song has no artwork.
 static ICON_RECORD: AtomicUsize = AtomicUsize::new(0);
-// The descriptor record keep() last left in the stable view (steer_view); 0 = the view is not written to again.
-static VIEW_RECORD: AtomicUsize = AtomicUsize::new(0);
+/// What keep() last left in our slot.
+static SHOWN: AtomicUsize = AtomicUsize::new(0);
+/// A texture our slot has named: its view, its own descriptor record, and the one keep() last left in the view
+/// (steer_view; 0 = the view is not written to again).
+struct Named { tex: usize, view: usize, own: usize, left: usize }
+static NAMED: Mutex<Vec<Named>> = Mutex::new(Vec::new());
 // The base pixels; their texture is made once the game's own station icons are loaded.
 static ICON_BUF: AtomicUsize = AtomicUsize::new(0);
 /// Our registry entry, once its slot holds our texture (the hooks answer with it only then); 0 = not yet, or no more.
@@ -89,6 +95,25 @@ const ART_EVERY: Duration = Duration::from_millis(250);
 #[inline] unsafe fn wq(a: usize, v: usize) { core::ptr::write_unaligned(a as *mut usize, v) }
 #[inline] unsafe fn rw(a: usize) -> u16 { core::ptr::read_unaligned(a as *const u16) }
 
+/// Who asked for our key (return addresses, 0 = free), told once each by keep(): the hooks themselves never log.
+static ASKED: [AtomicUsize; 12] = [const { AtomicUsize::new(0) }; 12];
+fn asked(ret: usize) {
+    for a in &ASKED {
+        match a.compare_exchange(0, ret, Ordering::Relaxed, Ordering::Relaxed) { Ok(_) => return, Err(x) if x & !(1 << 63) == ret => return, _ => {} }
+    }
+}
+fn tell_asked(image: usize) {
+    for a in &ASKED {
+        let r = a.load(Ordering::Relaxed);
+        if r == 0 { return; }
+        if r >> 63 == 0 {
+            a.store(r | 1 << 63, Ordering::Relaxed);
+            let known = called_from(r, &LOOKUP_SITES) || called_from(r, &LOADED_SITES);
+            log(&format!("icon: our key asked for from {r:#x} (image+{:#x}){}", r.wrapping_sub(image), if known { "" } else { ": not the wheel's" }));
+        }
+    }
+}
+
 /// `ret` is one of `sites` (image offsets of return addresses).
 #[inline] fn called_from(ret: usize, sites: &[usize]) -> bool {
     sites.contains(&ret.wrapping_sub(IMAGE.load(Ordering::Relaxed)))
@@ -97,6 +122,7 @@ const ART_EVERY: Duration = Duration::from_millis(250);
 /// The registry lookup (image+0x4f66960, called all the time): a compare, then the game's own function.
 unsafe extern "system" fn lookup_hook(key: u64, a2: u64, ret: usize) -> u64 {
     if key == OWN_KEY {
+        asked(ret);
         let e = ENTRY.load(Ordering::Acquire);
         if e != 0 && called_from(ret, &LOOKUP_SITES) { return e as u64; }
     }
@@ -106,7 +132,7 @@ unsafe extern "system" fn lookup_hook(key: u64, a2: u64, ret: usize) -> u64 {
 
 /// The loaded check (image+0x13b8a20(obj), key at obj+8): from the wheel's sites, our key is loaded once published.
 unsafe extern "system" fn loaded_hook(obj: u64, a2: u64, ret: usize) -> u64 {
-    if ENTRY.load(Ordering::Acquire) != 0 && called_from(ret, &LOADED_SITES) && rq(obj as usize + 8) as u64 == OWN_KEY { return 1; }
+    if ENTRY.load(Ordering::Acquire) != 0 && called_from(ret, &LOADED_SITES) && rq(obj as usize + 8) as u64 == OWN_KEY { asked(ret); return 1; }
     let f: unsafe extern "system" fn(u64, u64) -> u64 = std::mem::transmute(ORIG_LOADED.load(Ordering::Relaxed));
     f(obj, a2)
 }
@@ -172,14 +198,27 @@ fn spare_used(what: &str, buf: &[u8], used: usize) {
     }
 }
 
+/// The port is CNF: it has functions of its own where the title makes textures.
+fn cnf() -> bool {
+    static CNF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CNF.get_or_init(|| std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.eq_ignore_ascii_case("cnf.exe"))).unwrap_or(false))
+}
+
 /// A texture of ours over `buf` (PIXELS bytes, filled before: the view's creation is when larp reads them), `owner` the
 /// icon key it is made for. 0 = failed.
 unsafe fn create_over(image: usize, buf: usize, owner: u64) -> usize {
     let mut desc = [0u8; SPARE];
     desc[..DESC.len()].copy_from_slice(&DESC);
     let mut placement = [0u8; SPARE];
-    placement[0x10..0x18].copy_from_slice(&(buf as u64).to_le_bytes());
-    placement[0x18..0x20].copy_from_slice(&(PIXELS as u64).to_le_bytes());
+    if cnf() {
+        // the game's icons carry 0x40 (+0xc): CNF then only reserves the texture, for the game's streaming to fill, and
+        // ours stayed blank (2027-01-02, seen in the game). Without it CNF copies the first pixels (+0) as it makes it
+        desc[0xc] &= !0x40;
+        placement[..8].copy_from_slice(&(buf as u64).to_le_bytes());
+    } else {
+        placement[0x10..0x18].copy_from_slice(&(buf as u64).to_le_bytes());
+        placement[0x18..0x20].copy_from_slice(&(PIXELS as u64).to_le_bytes());
+    }
     let mut clear = [0u8; SPARE];
     let create: unsafe extern "system" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> u64 = std::mem::transmute(image + FN_CREATE);
     let t = create(owner, desc.as_mut_ptr() as u64, 1, 2, placement.as_mut_ptr() as u64, BIND, 0,
@@ -211,6 +250,16 @@ unsafe fn retarget_view(view: usize, record: usize) -> bool {
 unsafe fn steer_view(view: usize, left: usize, record: usize) -> usize {
     if left == 0 || view == 0 || rq(view + 0x18) != left { return 0; }
     if retarget_view(view, record) { record } else { left }
+}
+
+/// Every view our slot has named shows `tex`, which joins them.
+unsafe fn steer(named: &mut Vec<Named>, tex: usize, view: usize, record: usize) {
+    if !named.iter().any(|n| n.tex == tex) { named.push(Named { tex, view, own: record, left: record }); }
+    let record = named.iter().find(|n| n.tex == tex).map_or(record, |n| n.own);
+    for n in named.iter_mut().filter(|n| n.left != 0) {
+        n.left = steer_view(n.view, n.left, record);
+        if n.left == 0 { log(&format!("icon: the view of texture {:#x} changed under us; not writing to it again", n.tex)); }
+    }
 }
 
 /// art.rs: show this cover (`hash` of its pixels; 256x256 RGBA8, PIXELS bytes) on the wheel, or the music app icon again
@@ -316,6 +365,7 @@ pub unsafe fn keep(image: usize) {
     let _g = match KEEP.try_lock() { Ok(g) => g, Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(), Err(_) => return };
     if ICON_BUF.load(Ordering::SeqCst) == 0 { return; }
     tls_ready(image);
+    tell_asked(image);
     let r = radio_object(image);
     if ENTRY.load(Ordering::SeqCst) == 0 {
         if !game_icons_loaded(image) { return; }
@@ -329,7 +379,8 @@ pub unsafe fn keep(image: usize) {
             Err(e) => { log(&format!("icon: {e}; no icon")); ICON_BUF.store(0, Ordering::SeqCst); return; }
         };
         ICON_RECORD.store(record, Ordering::SeqCst);
-        VIEW_RECORD.store(record, Ordering::SeqCst);
+        if let Ok(mut n) = NAMED.lock() { steer(&mut n, t, rq(t + 0x28), record); }
+        SHOWN.store(t, Ordering::SeqCst);
         ICON_TEX.store(t, Ordering::SeqCst);
         TEX.store(t, Ordering::SeqCst);
         SLOT.store(s, Ordering::SeqCst);
@@ -353,7 +404,8 @@ pub unsafe fn keep(image: usize) {
     let t = ICON_TEX.load(Ordering::SeqCst);
     let s = SLOT.load(Ordering::SeqCst);
     if s == 0 { return; } // vi_icon_remove ran since the check above
-    if !slot_intact(s, t) {
+    let shown = SHOWN.load(Ordering::SeqCst);
+    if !slot_intact(s, shown) {
         // never seen: the game would have taken our slot back. Stop answering (a blank icon), make nothing again.
         ENTRY.store(0, Ordering::SeqCst);
         ICON_BUF.store(0, Ordering::SeqCst);
@@ -363,14 +415,15 @@ pub unsafe fn keep(image: usize) {
     }
     art(image);
     let content = TEX.load(Ordering::SeqCst);
+    if content == shown || content == 0 { return; }
+    let Ok(mut named) = NAMED.lock() else { return };
     let record = if content == t { ICON_RECORD.load(Ordering::SeqCst) } else { view_record(content) };
-    let left = VIEW_RECORD.load(Ordering::SeqCst);
-    if left != 0 {
-        let now = steer_view(rq(t + 0x28), left, record);
-        VIEW_RECORD.store(now, Ordering::SeqCst);
-        if now == 0 { log("icon: our texture's view changed under us; not writing to it again"); }
-        else if now != left { log(&format!("icon: live view -> descriptor {record:#x} (content {content:#x})")); }
-    }
+    if record == 0 { return; }
+    steer(&mut named, content, rq(content + 0x28), record);
+    (*(s as *const AtomicUsize)).store(content, Ordering::SeqCst);
+    SHOWN.store(content, Ordering::SeqCst);
+    if r != 0 { set_changed(r); } // the wheel redoes its rows
+    log(&format!("icon: our slot -> texture {content:#x}"));
 }
 
 /// A valid legacy/custom RGBA file wins; missing or broken overrides use the embedded PNG.
@@ -454,12 +507,15 @@ pub unsafe extern "system" fn vi_icon_remove(_: *const u64) -> u32 {
     let r = crate::find_image().map(|(b, _)| radio_object(b)).unwrap_or(0);
     if r != 0 {
         let display = ICON_TEX.load(Ordering::SeqCst);
-        if display != 0 { steer_view(rq(display + 0x28), VIEW_RECORD.load(Ordering::SeqCst), ICON_RECORD.load(Ordering::SeqCst)); }
+        let s = SLOT.load(Ordering::SeqCst);
+        if display != 0 && slot_intact(s, SHOWN.load(Ordering::SeqCst)) { (*(s as *const AtomicUsize)).store(display, Ordering::SeqCst); }
+        // each view its own content again, the ones still as we left them
+        if let Ok(mut named) = NAMED.lock() { for n in named.drain(..) { steer_view(n.view, n.left, n.own); } }
     }
     ENTRY.store(0, Ordering::SeqCst);
     ICON_BUF.store(0, Ordering::SeqCst);
     SLOT.store(0, Ordering::SeqCst);
-    VIEW_RECORD.store(0, Ordering::SeqCst);
+    SHOWN.store(0, Ordering::SeqCst);
     let n = hook::undo_detours(&PATCHES);
     if r != 0 { set_changed(r); } // the wheel redoes its rows: our key, unknown now
     log(&format!("icon: removed ({n} hooks out; our slot and page stay)"));
@@ -513,6 +569,21 @@ mod tests {
             assert_eq!(steer_view(v, 0, ours), 0, "stopped stays stopped");
             assert_eq!(view[3], theirs);
             assert_eq!(steer_view(0, ours, cover), 0, "no view");
+        }
+    }
+
+    #[test]
+    fn a_cover_reaches_every_view_the_slot_has_named() {
+        let (mut a, mut b) = ([0usize, 0, 0, 0xa], [0usize, 0, 0, 0xb]);
+        let (va, vb) = (a.as_mut_ptr() as usize, b.as_mut_ptr() as usize);
+        let mut named = Vec::new();
+        unsafe {
+            steer(&mut named, 1, va, 0xa);
+            steer(&mut named, 2, vb, 0xb);
+            assert_eq!((rq(va + 24), rq(vb + 24)), (0xb, 0xb), "the first one's holders see the second");
+            steer(&mut named, 1, va, rq(va + 24)); // back to the first: its own record, not the one left in its view
+            assert_eq!((rq(va + 24), rq(vb + 24)), (0xa, 0xa));
+            assert_eq!(named.len(), 2);
         }
     }
 

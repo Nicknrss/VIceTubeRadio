@@ -24,14 +24,17 @@ Com a roda aberta, o analógico direito escolhe a rádio, como no próprio jogo.
 | **LB** / **RB** | **L1** / **R1** | Trocar de aba: Início, Playlists, Álbuns, Buscar, Ajustes |
 | Segurar **X** + esquerda / direita | Segurar **Quadrado** + esquerda / direita | Música anterior ou próxima |
 | Segurar **Y** + cima / baixo | Segurar **Triângulo** + cima / baixo | Volume da música |
-| Analógico direito | Analógico direito | Outra rádio, ou rádio desligada |
+| Analógico direito | Analógico direito | Outra rádio do jogo |
+| Segurar o direcional ← + **A** | Segurar o direcional ← + **Xis** | Ligar ou desligar a rádio |
 | Analógico esquerdo e gatilhos | Analógico esquerdo e gatilhos | Continuam dirigindo |
 
 A linha de baixo do painel mostra o que os botões fazem onde você está. No teclado da busca, **X** apaga e **Y** é o espaço.
 
 ## Ouvir as outras rádios do jogo ou desligar
 
-Com o painel aberto, leve o **analógico direito** até a rádio que quiser, ou até a opção desligada. O painel fecha e a roda fica enquanto você escolhe. Solte o analógico por um instante, ou aperte **A** ou **B**, e a roda fecha. O YouTube Music pausa sozinho e continua quando você volta para a estação dele.
+Com o painel aberto, leve o **analógico direito** até a rádio que quiser. O painel fecha e a roda fica enquanto você escolhe. Solte o analógico por um instante, ou aperte **B**, e a roda fecha. O YouTube Music pausa sozinho e continua quando você volta para a estação dele.
+
+Para desligar a rádio, feche o painel com **B**, depois **segure o direcional para a esquerda e aperte A**, como no próprio jogo. Enquanto você segura o direcional, todos os botões são do jogo.
 
 Para ficar na estação em silêncio, aperte **X**.
 
@@ -41,7 +44,7 @@ Aponte a câmera do telefone para o QR code do painel e aprove. Também dá para
 
 ## Aparência
 
-**Ajustes > Transparência** define quanto do jogo aparece atrás do painel, de 0% a 65%.
+**Ajustes > Transparência** define quanto do jogo aparece atrás do painel, de 0% a 95%.
 
 ## Teclado e telefone
 
