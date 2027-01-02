@@ -15,7 +15,7 @@ It plays from the car like any other station, and you choose the music with the 
 
 > **Status: beta.** I am still working on it and updating it often, so expect some bugs. **Testing it helps a lot:** good or bad, tell me how it went in an [issue](https://github.com/Nicknrss/VIceTubeRadio/issues), with your port, your controller and `VIceTubeRadio.log` from the `mods` folder.
 >
-> Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. The wheel that stays open (0.4.0) and the pause that keeps (0.4.1) are tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
+> Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. The wheel that stays open (0.4.0), the pause that keeps (0.4.1) and CNF support (0.4.2) are tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
 > A fan project, not affiliated with Rockstar Games, Take-Two Interactive, Google or YouTube.
 
 ## What it does
