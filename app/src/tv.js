@@ -99,7 +99,15 @@
       return items.length ? [{ title: '', items }] : [];
     }
     const [last, music] = await Promise.all([api('browse', { browseId: 'FEmusic_last_played' }).catch(() => null), api('browse', { browseId: 'FEtopics_music' })]);
-    const rows = every(music, 'shelfRenderer').map(s => ({ title: words(every(s.header || s.headerRenderer, 'title')[0]) || words(s.title), items: cards(s) }));
+    // the topic comes a few shelves at a time
+    const pages = [music];
+    for (let k = 0; k < 2; k++) {
+      const p = pages.at(-1), s = every(p, 'sectionListRenderer')[0] || every(p, 'sectionListContinuation')[0];
+      const next = s?.continuations?.[0]?.nextContinuationData?.continuation, more = next && await api('browse', { continuation: next }).catch(() => null);
+      if (!more) break;
+      pages.push(more);
+    }
+    const rows = every(pages, 'shelfRenderer').map(s => ({ title: words(every(s.header || s.headerRenderer, 'title')[0]) || words(s.title), items: cards(s) }));
     return [{ title: '', items: cards(last) }, ...rows].filter(s => s.items.length);
   };
   const browse = async (n, what) => {

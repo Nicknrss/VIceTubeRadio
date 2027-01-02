@@ -124,6 +124,14 @@
         else Object.values(o).forEach(walk);
       };
       walk(r.contents);
+      // the home page comes a few shelves at a time
+      let more = what === 'home' && find(r.contents, 'nextContinuationData')?.continuation;
+      for (let k = 0; more && k < 2; k++) {
+        try {
+          const c = (await document.querySelector('ytmusic-app').networkManager.fetch('/browse', { continuation: more })).continuationContents;
+          walk(c); more = find(c, 'nextContinuationData')?.continuation;
+        } catch { break; } // what came is shown
+      }
     } catch (e) { return; } // not ready yet: the screen asks again
     send('shelves', { n, what, shelves });
   };

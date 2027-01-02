@@ -7,15 +7,17 @@
 **YouTube Music as a real station on GTA VI's radio.**
 It plays from the car like any other station, and you choose the music with the controller, under the radio wheel.
 
+**[User guide](docs/GUIDE.md)** · **[Guia em português](docs/GUIA.md)**
+
 <img src="docs/in-game.jpg" alt="GTA VI with the radio wheel open on the YouTube Music station and the VIceTubeRadio panel under it: the song playing on the left, the home page with mixes on the right" width="900">
 
-<sub>In the game, version 0.3.0. The buttons at the bottom of the panel have changed since: see <a href="#controls">Controls</a>.</sub>
+<sub>In the game, version 0.3.0. The panel has changed since: see <a href="#controls">Controls</a>.</sub>
 
 </div>
 
 > **Status: beta.** I am still working on it and updating it often, so expect some bugs. **Testing it helps a lot:** good or bad, tell me how it went in an [issue](https://github.com/Nicknrss/VIceTubeRadio/issues), with your port, your controller and `VIceTubeRadio.log` from the `mods` folder.
 >
-> Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. The wheel that stays open (0.4.0), the pause that keeps (0.4.1) and CNF support (0.4.2) are tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
+> Version 0.3.0 was played in the game on one port, Vodka Continued AMD: the station, the covers and the panel work. On CNF, the station, the panel, the wheel that stays open and the pause work in the game (0.4.2). What 0.5.0 changed, the right stick and the new look of the panel, is tested only outside the game so far. The code that touches the game comes from [GTA VI Spotify Radio](https://github.com/c4k3ss/GTA-VI-Spotify-Radio) 0.3.5, which is tested on several ports.
 > A fan project, not affiliated with Rockstar Games, Take-Two Interactive, Google or YouTube.
 
 ## What it does
@@ -72,16 +74,21 @@ Open the radio wheel (hold d-pad left) in a car and pick the station. Then **let
 
 | Xbox | PlayStation | |
 |---|---|---|
-| d-pad, right stick | d-pad | move |
+| d-pad | d-pad | move |
 | **A** | **Cross** | choose: opens a playlist, an album or an artist, or plays the song |
-| **B** | **Circle** | back; from a tab, closes the panel and the wheel |
+| **B** | **Circle** | back; from a tab, closes the panel and the wheel, and the camera is free again |
 | **LB** / **RB** | **L1** / **R1** | change tab |
 | **X** | **Square** | pause, and stay on the station in silence, or play again; on the search keys, delete |
 | **Y** | **Triangle** | search; on the search keys, space |
 | hold **X** + left / right | hold **Square** + left / right | previous or next song |
 | hold **Y** + up / down | hold **Triangle** + up / down | volume |
+| right stick | right stick | the game's: picks another station on the wheel, or turns the radio off |
+
+Move the right stick to another station and the panel closes. The wheel stays for you to go on choosing, and closes when the stick rests for a moment, or with **A** or **B**. Back on YouTube Music, the panel opens again.
 
 The triggers and the left stick still drive the car. The game does not see the other buttons meanwhile.
+
+The panel shows this list the first time it opens, and again in **Settings > Controls**. **Settings > Transparency** sets how much of the game shows behind it.
 
 If `VIceTubeRadio.log` says that the wheel has to be held by hand, or with `hold_wheel = false`, keep d-pad left held: **LT** / **RT** move, **X** chooses, **Y** changes tab, and **X** or **Y** held with a trigger changes the song or the volume.
 
