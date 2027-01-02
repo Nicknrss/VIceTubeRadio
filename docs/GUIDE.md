@@ -24,14 +24,17 @@ While the wheel is open, the right stick picks stations, as in the game. To look
 | **LB** / **RB** | **L1** / **R1** | Change tab: Home, Playlists, Albums, Search, Settings |
 | Hold **X** + left / right | Hold **Square** + left / right | Previous or next song |
 | Hold **Y** + up / down | Hold **Triangle** + up / down | Music volume |
-| Right stick | Right stick | Another station, or the radio off |
+| Right stick | Right stick | Another station of the game |
+| Hold d-pad left + **A** | Hold d-pad left + **Cross** | Turn the radio on or off |
 | Left stick and triggers | Left stick and triggers | Keep driving |
 
 The line at the bottom of the panel shows what the buttons do where you are. On the search keys, **X** deletes and **Y** is the space.
 
 ## Listen to the game's other stations, or turn the radio off
 
-With the panel open, move the **right stick** to the station you want, or to the radio off. The panel closes and the wheel stays while you choose. Rest the stick for a moment, or press **A** or **B**, and the wheel closes. YouTube Music pauses by itself, and goes on when you come back to its station.
+With the panel open, move the **right stick** to the station you want. The panel closes and the wheel stays while you choose. Rest the stick for a moment, or press **B**, and the wheel closes. YouTube Music pauses by itself, and goes on when you come back to its station.
+
+To turn the radio off, close the panel with **B**, then **hold d-pad left and press A**, as in the game. While you hold the d-pad by hand, every button is the game's.
 
 To stay on the station in silence, press **X** instead.
 
@@ -41,7 +44,7 @@ Point your phone's camera at the QR code in the panel and approve. You can also 
 
 ## The look
 
-**Settings > Transparency** sets how much of the game shows behind the panel, from 0% to 65%.
+**Settings > Transparency** sets how much of the game shows behind the panel, from 0% to 95%.
 
 ## Keyboard and phone
 

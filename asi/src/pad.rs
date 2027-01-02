@@ -6,7 +6,8 @@
 //! is open under the radios (struct Wheel). Let go of the d-pad and hold.rs keeps the wheel open for the game: the d-pad
 //! then moves in the panel, A chooses, B goes back and closes. The triggers and the left stick go on driving, and the right
 //! stick stays the game's: it picks another station, or none, in the wheel; the panel then closes and the wheel stays until
-//! the stick rests for a moment (AWAY), or A or B. Where hold.rs cannot (`hold_wheel = false`, or no way in), the wheel is held by hand as before: LT and RT
+//! the stick rests for a moment (AWAY), or B, with A, LB and RB the game's again. They are too for as long as the
+//! d-pad is held by hand: A turns the radio off. Where hold.rs cannot (`hold_wheel = false`, or no way in), the wheel is held by hand as before: LT and RT
 //! move, X chooses, Y goes to the next tab, X held with LT or RT changes the song, Y held with them the volume.
 
 use crate::log;
@@ -188,8 +189,8 @@ impl Wheel {
         self.dirs = dirs;
         if stick { self.moved = Some(t); }
         if let Some(rest) = self.away {
-            if stick || dirs != 0 { self.away = Some(t); }
-            if !front || down & (START | A | B) != 0 || t.duration_since(rest) >= AWAY {
+            if stick || dirs != 0 || now & (A | LB | RB) != 0 { self.away = Some(t); }
+            if !front || down & (START | B) != 0 || t.duration_since(rest) >= AWAY {
                 *self = Wheel { spent: now & DPAD_LEFT != 0, ..Default::default() };
             } else if ours && !stick {
                 *self = Wheel { open: true, kept: Some(t), free: true, dirs, ..Default::default() };
@@ -214,9 +215,10 @@ impl Wheel {
         }
         self.panel_seen |= shown;
         self.free |= now & DPAD_LEFT == 0;
+        if !self.free { return out; } // the wheel is the game's: A there is the radio on or off
         if down & X != 0 { self.x = Some(false); }
         if down & Y != 0 { self.y = Some(false); }
-        if self.free {
+        {
             let new = DIRS.into_iter().find(|(b, _)| pressed & b != 0);
             if let Some((b, _)) = new { self.dir = Some((b, t + REPEAT_AFTER)); }
             if let Some((b, due)) = self.dir {
@@ -286,7 +288,7 @@ fn read(wheel: &mut Wheel, last: u16, now: u16, front: bool, sony: bool) {
     let (ours, t) = (crate::link::BY_RADIO.load(Ordering::Relaxed), Instant::now());
     if wheel.kept.is_some() {
         let said = wheel.kept(last, now, crate::hold::stick(), ours, front, crate::player::panel_shown() == Some(true), t);
-        if wheel.kept.is_some() { crate::hold::ask(); } else { crate::hold::end(); log("pad: the radio wheel is let go"); }
+        if wheel.kept.is_some() { crate::hold::allow(wheel.away.is_some()); crate::hold::ask(); } else { crate::hold::end(); log("pad: the radio wheel is let go"); }
         for what in said { crate::player::wheel(match (what, sony) { ("open", false) => "keep", ("open", true) => "keep_sony", _ => what }); }
         return;
     }
@@ -433,6 +435,7 @@ mod tests {
             out.join(" ")
         };
         macro_rules! go { ($now:expr, $n:expr) => { go(&mut w, &mut last, &mut ms, $now, false, $n, true, true) }; }
+        assert_eq!(go!(D | A, 3), ""); assert_eq!(go!(D | LB, 3), ""); // the game's: the radio off, the next station
         assert_eq!(go!(D, 100), "");                     // still held by hand: not a move to the left
         assert_eq!(go!(0, 100), "");                     // let go: nothing closes
         assert_eq!(go!(D, 5), "left");
@@ -485,6 +488,8 @@ mod tests {
         assert!(w.kept(0, 0, false, false, true, false, t(4500)).is_empty() && w.kept.is_none()); // it rests: chosen
         let mut w = gone();
         assert!(w.kept(0, B, false, false, true, false, t(40)).is_empty() && w.kept.is_none());
+        let mut w = gone();
+        for i in 1..30 { assert!(w.kept(0, A, false, false, true, false, t(30 + i * 100)).is_empty() && w.kept.is_some()); } // A: the game's
         let mut w = gone();
         assert!(w.kept(0, 0, true, true, true, false, t(40)).is_empty()); // passing ours
         assert_eq!(w.kept(0, 0, false, true, true, false, t(50)), ["open"]); // back on it

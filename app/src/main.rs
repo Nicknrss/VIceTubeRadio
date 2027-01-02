@@ -484,7 +484,9 @@ fn main() {
     // the panel: its page is this program's own, and goes nowhere else
     let to_panel = proxy.clone();
     let screen = WindowBuilder::new().with_focused(false).with_title("VIceTubeRadio").with_visible(false).with_decorations(false).with_transparent(true)
-        .with_undecorated_shadow(false) // its frame shows white behind the panel's rounded corners
+        .with_undecorated_shadow(false)
+        // the page's own transparency and nothing of Windows' behind it: its way to make a window transparent draws a frosted square there
+        .with_no_redirection_bitmap(true)
         .with_always_on_top(true).with_resizable(false).with_skip_taskbar(true).with_window_icon(icon()).build(&events);
     let screen = match screen { Ok(w) => w, Err(e) => { log(&format!("panel: {e}")); return; } };
     plain(screen.hwnd());
@@ -587,13 +589,31 @@ fn place(r: &RECT) -> (i32, i32, i32, i32) {
     (r.left + (w - width) / 2, r.top + h * 28 / 100, width, height)
 }
 
-/// No border, corners or shadow of Windows 11's own around the panel: it draws its edge itself. Windows 10 has none of it.
+/// No border, corners, shadow or frosted glass around or behind the panel: it draws itself, its edge too. The glass comes
+/// from programs that give it to every window as it is made (Windhawk's Translucent Windows): a plain popup, as this makes
+/// it, is not one of theirs, and what they did is taken back.
 fn plain(hwnd: isize) {
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND};
-    let (corner, none) = (DWMWCP_DONOTROUND.0, DWMWA_COLOR_NONE);
+    use windows::Win32::Graphics::Dwm::{DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMSBT_NONE, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWM_BB_ENABLE, DWM_BLURBEHIND};
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows::Win32::UI::Controls::MARGINS;
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWL_STYLE, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP};
+    let (corner, none, back) = (DWMWCP_DONOTROUND.0, DWMWA_COLOR_NONE, DWMSBT_NONE.0);
+    let own = HWND(hwnd as *mut _);
     unsafe {
+        // the window library leaves the title bar's style on, and Windows its faint buttons in the corner
+        SetWindowLongPtrW(HWND(hwnd as *mut _), GWL_STYLE, (WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS).0 as isize);
         let _ = DwmSetWindowAttribute(HWND(hwnd as *mut _), DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const corner).cast(), 4);
         let _ = DwmSetWindowAttribute(HWND(hwnd as *mut _), DWMWA_BORDER_COLOR, (&raw const none).cast(), 4);
+        let _ = DwmSetWindowAttribute(own, DWMWA_SYSTEMBACKDROP_TYPE, (&raw const back).cast(), 4);
+        let _ = DwmExtendFrameIntoClientArea(own, &MARGINS::default());
+        let _ = DwmEnableBlurBehindWindow(own, &DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, ..Default::default() });
+        // the older kind of glass; Windows has no documented way to it. {19 = accent policy, {0 = none, ..}, its size}
+        if let Some(f) = GetModuleHandleW(w!("user32.dll")).ok().and_then(|m| GetProcAddress(m, windows::core::s!("SetWindowCompositionAttribute"))) {
+            #[repr(C)] struct Data { kind: u32, at: *mut [u32; 4], size: usize }
+            let f: unsafe extern "system" fn(HWND, *mut Data) -> i32 = std::mem::transmute(f);
+            let mut policy = [0u32; 4];
+            f(own, &mut Data { kind: 19, at: &mut policy, size: 16 });
+        }
     }
 }
 

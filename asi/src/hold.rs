@@ -32,6 +32,10 @@ static UNTIL: AtomicU64 = AtomicU64::new(0);
 static HELD: AtomicBool = AtomicBool::new(false);
 /// Buttons the game does not see until they are let go: the one that closed the panel must not act in the game.
 static SWALLOW: AtomicU32 = AtomicU32::new(0);
+/// Buttons the game goes on seeing while the wheel is held for the player, besides the d-pad (WHEEL or none).
+static ALLOW: AtomicU32 = AtomicU32::new(0);
+/// The wheel's own: A turns the radio on and off, LB and RB go to the next station.
+const WHEEL: u32 = 0x4 | 0x400 | 0x800;
 /// When the game last asked for the controller.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 /// When the right stick was last off its centre.
@@ -45,10 +49,11 @@ fn now() -> u64 { unsafe { GetTickCount64() } }
 
 /// What the game is told, from what the controller says. The right stick is always the game's: it picks the station in
 /// the wheel (and turns the camera once the wheel is closed).
-fn told(mut p: Pad, asked: bool, held: &AtomicBool, swallow: &AtomicU32) -> Pad {
+fn told(mut p: Pad, asked: bool, allow: u32, held: &AtomicBool, swallow: &AtomicU32) -> Pad {
     if asked {
         if p.buttons & LEFT == 0 { held.store(true, Relaxed); }
-        p.buttons = LEFT;
+        // still held by hand: the wheel is the game's, with all its buttons
+        p.buttons = if held.load(Relaxed) { LEFT | p.buttons & allow } else { p.buttons | LEFT };
     } else {
         let still = p.buttons & swallow.load(Relaxed);
         swallow.store(still, Relaxed);
@@ -64,7 +69,7 @@ unsafe extern "system" fn state(reading: *mut core::ffi::c_void, out: *mut Pad) 
         let t = now();
         ASKED.store(t, Relaxed);
         if (*out).rx.abs().max((*out).ry.abs()) > MOVED { STICK.store(t, Relaxed); }
-        *out = told(*out, t < UNTIL.load(Relaxed), &HELD, &SWALLOW);
+        *out = told(*out, t < UNTIL.load(Relaxed), ALLOW.load(Relaxed), &HELD, &SWALLOW);
     }
     ok
 }
@@ -74,6 +79,9 @@ pub fn ready() -> bool { ORIGINAL.load(Acquire) != 0 && now().saturating_sub(ASK
 
 /// The right stick is being moved, as the game reads it: any controller, also one XInput does not know.
 pub fn stick() -> bool { now().saturating_sub(STICK.load(Relaxed)) < 100 }
+
+/// The player is picking another station, the panel closed: the wheel's buttons are the game's.
+pub fn allow(wheel: bool) { ALLOW.store(if wheel { WHEEL } else { 0 }, Relaxed); }
 
 /// The panel is open: hold the wheel for a moment more. Asked for again on every reading (pad.rs).
 pub fn ask() {
@@ -87,6 +95,7 @@ pub fn end() {
     if UNTIL.load(Relaxed) == 0 { return; }
     SWALLOW.store(if HELD.load(Relaxed) { u32::MAX } else { 0 }, Relaxed);
     UNTIL.store(0, Relaxed);
+    allow(false);
 }
 
 /// The game's own import of GameInputCreate, found by the DLL's name: ports clear the image's import directory once they
@@ -206,11 +215,12 @@ mod tests {
     fn the_wheel_stays_and_the_driving_too() {
         let (held, swallow) = (AtomicBool::new(false), AtomicU32::new(0));
         let all = Pad { buttons: 0, lt: 0.2, rt: 1.0, lx: -0.5, ly: 0.1, rx: 0.9, ry: -0.9 };
-        let tell = |b: u32, asked: bool| told(Pad { buttons: b, ..all }, asked, &held, &swallow);
+        let tell = |b: u32, asked: bool| told(Pad { buttons: b, ..all }, asked, 0, &held, &swallow);
         assert_eq!(tell(LEFT | 4, false), Pad { buttons: LEFT | 4, ..all }); // the panel closed: as it is
-        assert_eq!(tell(LEFT | 4, true), Pad { buttons: LEFT, ..all });      // held by hand
+        assert_eq!(tell(LEFT | 4, true), Pad { buttons: LEFT | 4, ..all });      // held by hand
         assert_eq!(tell(0, true), Pad { buttons: LEFT, ..all }); // let go: still held, never a gap, and the stick is the game's
         assert_eq!(tell(LEFT | 0x200, true), Pad { buttons: LEFT, ..all }); // moving in the panel
+        assert_eq!(told(Pad { buttons: 4 | 8 | 0x400, ..all }, true, WHEEL, &held, &swallow).buttons, LEFT | 4 | 0x400); // another station: the wheel's own
         swallow.store(u32::MAX, Relaxed); // closed with B (8)
         assert_eq!(tell(8, false).buttons, 0);
         assert_eq!(tell(8 | 1, false).buttons, 1); // another button is the game's
